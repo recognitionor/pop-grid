@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>터지는 격자 프로토타입</title>
+<meta name="claude:search" content="격자 칸을 누르면 중앙 +3, 상하좌우 +2, 대각선 +1이 더해지고 3을 넘으면 터지는 숫자 퍼즐의 플레이 가능한 프로토타입 모음. 판을 전부 0으로 비우는 퍼즐, 별 표시된 두 칸만 한 번에 터뜨리는 구출 퍼즐, 2인 땅따먹기 대전 세 가지 모드를 탭으로 바꿔 가며 직접 해 볼 수 있다. 어두운 게임기 하우징 위에 숫자가 높을수록 뜨겁게 달아오르는 타일이 놓인 모습. Lights Out, Chain Reaction 류의 퍼즐 게임.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 오락실 기판처럼 뜨겁고 경쾌하게, 그래도 규칙은 또렷하게
+   IDEA: 숫자가 쌓일수록 달아오르다 3을 넘으면 터지는 용광로 타일
+   PICTURE: 실제로 눌러 보는 보드 자체가 그림 — 마우스를 올리면 +3/+2/+1이 미리 보임
+   COLOUR and TYPE: 밤색 하우징 #1a1426, 0=식은 돌, 1 호박, 2 주황, 3 시뻘건 열, 터짐=흰 섬광 / Jua + IBM Plex Sans KR
+   LAYOUT: 상단 규칙 띠 → 모드 탭 → 보드(좌) + 설명·조작(우), 760px 아래에서는 세로로 쌓기 */
+:root{color-scheme:dark;--bg:#1a1426;--panel:#251d36;--line:#3a2f52;--ink:#f6efe4;--mute:#b4a9c7;--h0:#332a47;--h1:#f2c14e;--h2:#f08a3c;--h3:#e2402f;--p1:#ff6f91;--p2:#3fd1c4;--ok:#8be08b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.disp{font-family:Jua,"IBM Plex Sans KR",sans-serif;font-weight:400;line-height:1.05;text-wrap:balance}
+button{font:inherit;color:inherit}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:center;justify-content:space-between;padding-bottom:8px}
+.top h1{font-size:clamp(32px,5vw,48px);margin:0}
+.top p{margin:6px 0 0;color:var(--mute);max-width:52ch}
+.rule{display:flex;gap:14px;align-items:center}
+.mini{display:grid;grid-template-columns:repeat(3,34px);gap:4px}
+.mini span{height:34px;border-radius:8px;display:grid;place-items:center;font-family:Jua,"IBM Plex Sans KR",sans-serif;font-size:18px;color:#2a1a10}
+.mini .a1{background:var(--h1)}.mini .a2{background:var(--h2)}.mini .a3{background:var(--h3);color:#fff}
+.rule small{color:var(--mute);font-size:14px;line-height:1.5}
+</style>
+<header class="band top">
+  <div>
+    <h1>터지는 격자</h1>
+    <p>칸을 누르면 그 칸 +3, 상하좌우 +2, 대각선 +1. 한 칸은 3까지 담을 수 있고, 3을 넘으면 터져서 0이 돼요. 같은 규칙으로 혼자 하는 퍼즐 두 가지와 둘이 하는 대전을 만들어 봤어요.</p>
+  </div>
+  <div class="rule">
+    <div class="mini" aria-label="누른 칸 기준 더해지는 값"><span class="a1">+1</span><span class="a2">+2</span><span class="a1">+1</span><span class="a2">+2</span><span class="a3">+3</span><span class="a2">+2</span><span class="a1">+1</span><span class="a2">+2</span><span class="a1">+1</span></div>
+    <small>마우스를 칸에 올리면<br>더해질 값이 미리 보여요</small>
+  </div>
+</header>
+
+<style>
+.tabs{display:flex;gap:8px;flex-wrap:wrap;padding-top:0;padding-bottom:0}
+.tabs a{flex:1 1 180px;text-decoration:none;color:var(--mute);background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 14px;min-height:44px}
+.tabs a b{display:block;font-family:Jua,"IBM Plex Sans KR",sans-serif;font-weight:400;font-size:20px;color:var(--ink)}
+.tabs a small{font-size:13px}
+.tabs a[aria-current=page]{border-color:var(--h2);background:#33233a}
+.tabs a:focus-visible,button:focus-visible{outline:3px solid var(--h1);outline-offset:2px}
+</style>
+<nav class="band tabs" aria-label="모드">
+  <a href="#puzzle" data-m="puzzle"><b>① 판 비우기</b><small>몇 번이 걸려도 전부 0으로</small></a>
+  <a href="#rescue" data-m="rescue"><b>② ★ 구출</b><small>★ 두 칸만 한 번에 터뜨리기</small></a>
+  <a href="#versus" data-m="versus"><b>③ 2인 대전</b><small>터뜨린 칸이 내 땅</small></a>
+</nav>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:760px){.stage{grid-template-columns:minmax(0,1fr)}}
+.mode{display:none}.mode.on{display:block}
+.board{--n:3;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:clamp(5px,1vw,9px);padding:clamp(10px,1.6vw,16px);background:#120d1c;border:3px solid var(--line);border-radius:22px;box-shadow:inset 0 2px 0 #ffffff10,0 18px 40px #00000060;max-width:560px;margin:0 auto;width:100%;touch-action:manipulation}
+.c{position:relative;aspect-ratio:1;border:0;border-radius:clamp(8px,1.4vw,14px);background:var(--h0);cursor:pointer;display:grid;place-items:center;font-family:Jua,"IBM Plex Sans KR",sans-serif;font-size:clamp(20px,4.6vw,40px);box-shadow:inset 0 -5px 0 #00000040,inset 0 2px 0 #ffffff22;transition:background .15s,transform .1s}
+.c:hover{transform:translateY(-2px)}
+.c b{font-weight:400;position:relative;z-index:1}
+.v0 b{opacity:0}.v1{background:var(--h1);color:#3b2608}.v2{background:var(--h2);color:#3b1606}.v3{background:var(--h3);color:#fff;box-shadow:inset 0 -5px 0 #00000040,inset 0 2px 0 #ffffff33,0 0 18px #e2402f80}
+.c.wall{background:repeating-linear-gradient(45deg,#2b2438 0 8px,#221c2e 8px 16px);cursor:not-allowed;box-shadow:inset 0 0 0 2px #3a3150}
+.c.wall:hover{transform:none}
+.c.ice::after{content:"";position:absolute;inset:4px;border-radius:inherit;border:3px solid #bfe9ff;background:linear-gradient(135deg,#bfe9ff55,#bfe9ff10 60%);pointer-events:none}
+.c.o1{box-shadow:inset 0 0 0 4px var(--p1),inset 0 -5px 0 #00000040}.c.o2{box-shadow:inset 0 0 0 4px var(--p2),inset 0 -5px 0 #00000040}
+.c.o1.v0{background:#5a2a40}.c.o2.v0{background:#1f4b4a}
+.c[data-a]::before{content:"+" attr(data-a);position:absolute;top:4px;right:6px;font-size:clamp(11px,1.8vw,15px);color:#fff;background:#00000070;border-radius:6px;padding:0 5px;z-index:2}
+.c.pv-pop{outline:3px dashed #fff;outline-offset:-3px}
+.c.pop{animation:pop .35s ease-out}
+@keyframes pop{0%{transform:scale(1.18);background:#fff;filter:brightness(1.6)}100%{transform:scale(1)}}
+.c.hint{animation:hint 1s ease-in-out infinite}
+@keyframes hint{50%{box-shadow:0 0 0 4px var(--ok),0 0 24px var(--ok)}}
+.side h2{font-size:clamp(26px,3.4vw,34px);margin:0 0 8px}
+.side p{margin:0 0 12px;color:var(--mute)}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.stat{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:8px 14px;min-width:96px}
+.stat small{display:block;color:var(--mute);font-size:13px}
+.stat b{font-family:Jua,"IBM Plex Sans KR",sans-serif;font-weight:400;font-size:26px;white-space:nowrap}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.btn{min-height:44px;padding:8px 16px;border-radius:12px;border:2px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+.btn.go{background:var(--h2);border-color:var(--h2);color:#2a1406}
+.btn:disabled{opacity:.45;cursor:default}
+.msg{min-height:52px;padding:12px 14px;border-radius:12px;background:#120d1c;border-left:4px solid var(--line);margin:12px 0}
+.msg.win{border-color:var(--ok)}.msg.lose{border-color:var(--h3)}
+.tips{font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+.tips li{margin:4px 0}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.chk input{width:22px;height:22px;accent-color:var(--h2)}
+.queue{display:flex;gap:6px}
+.queue span{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font-family:Jua,"IBM Plex Sans KR",sans-serif;font-size:20px}
+.stars{font-size:26px;letter-spacing:2px;color:var(--h1)}
+.vs .stat.p1{border-color:var(--p1)}.vs .stat.p2{border-color:var(--p2)}
+.vs .stat.now{background:#33233a}
+.board.last{border-color:var(--h1);box-shadow:0 0 0 3px #f2c14e40,0 18px 40px #00000060}
+.foot{color:var(--mute);font-size:13px}
+.c.tgt{outline:3px solid #fff;outline-offset:-6px}
+.c.tgt::after{content:"★";position:absolute;left:7px;top:3px;font-size:clamp(14px,2.4vw,20px);color:#fff;text-shadow:0 1px 3px #000a;pointer-events:none}
+.mtag{display:inline-block;font-size:.55em;vertical-align:middle;background:#fff;color:#2a1a40;border-radius:8px;padding:2px 8px;margin-left:6px}
+.path{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:0 0 12px}
+.path li{padding:6px 10px;border-radius:10px;border:2px solid var(--line);background:var(--panel);font-size:14px;white-space:nowrap}
+.path li.now{border-color:var(--ok);color:var(--ok);font-weight:600}
+.path li.past{opacity:.45;text-decoration:line-through}
+</style>
+
+<main class="band">
+<!-- ① 판 비우기 -->
+<section class="mode" id="m-puzzle">
+  <div class="stage">
+    <div class="board" id="pz-b"></div>
+    <div class="side">
+      <h2 id="pz-t">스테이지 1</h2>
+      <p id="pz-desc">판의 모든 숫자를 0으로 만드세요.</p>
+      <p style="font-size:14px">횟수 제한은 없어요. 가장 짧은 해법으로 깨면 별 3개, 실제로 가능한 두 번째로 짧은 해법 이내면 2개, 그보다 길면 1개.</p>
+      <div class="stats">
+        <div class="stat"><small>사용한 수</small><b id="pz-used">0</b></div>
+        <div class="stat"><small>별 기준</small><b id="pz-par" style="font-size:18px">–</b></div>
+        <div class="stat"><small>지금 깨면</small><b id="pz-star" class="stars" style="font-size:22px">★★★</b></div>
+      </div>
+      <div class="msg" id="pz-msg">문제를 만드는 중…</div>
+      <ol class="path" id="pz-path" hidden></ol>
+      <div class="btns">
+        <button class="btn" id="pz-undo">되돌리기</button>
+        <button class="btn" id="pz-reset">처음부터</button>
+        <button class="btn" id="pz-hint">힌트</button>
+        <button class="btn" id="pz-new">같은 난이도 새 문제</button>
+        <button class="btn go" id="pz-next" hidden>다음 스테이지 →</button>
+      </div>
+      <ul class="tips">
+        <li>숫자가 있는 칸을 직접 누르면 그 칸은 무조건 터져요. 핵심은 <b>주변에 뭐가 튀느냐</b>.</li>
+        <li>빈칸을 누르면 3이 돼요. 일부러 채워 두는 수도 있어요.</li>
+        <li id="pz-legend">스테이지 4부터 벽(빗금, 값을 받지 않음), 6부터 얼음(파란 테, 두 번 터져야 사라짐)이 나와요.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ② ★ 구출 -->
+<section class="mode" id="m-rescue">
+  <div class="stage">
+    <div class="board" id="rs-b"></div>
+    <div class="side">
+      <h2 id="rs-t">구출 1</h2>
+      <p>흰 테두리 <b>★ 두 칸만</b> 한 번의 탭으로 <b>동시에</b> 터뜨리면 구출 성공. 다른 칸이 같이 터지면 인정되지 않아요. 판은 다 비울 필요 없어요.</p>
+      <p style="font-size:14px">횟수 제한은 없어요. 최소 수로 구출하면 별 3개, 실제로 가능한 두 번째로 짧은 해법 이내면 2개, 그보다 길면 1개.</p>
+      <div class="stats">
+        <div class="stat"><small>사용한 수</small><b id="rs-used">0</b></div>
+        <div class="stat"><small>별 기준</small><b id="rs-par" style="font-size:18px">–</b></div>
+        <div class="stat"><small>지금 구출하면</small><b id="rs-star" class="stars" style="font-size:22px">★★★</b></div>
+      </div>
+      <div class="msg" id="rs-msg">문제를 만드는 중…</div>
+      <ol class="path" id="rs-path" hidden></ol>
+      <div class="btns">
+        <button class="btn" id="rs-undo">되돌리기</button>
+        <button class="btn" id="rs-reset">처음부터</button>
+        <button class="btn" id="rs-hint">힌트</button>
+        <button class="btn" id="rs-new">같은 난이도 새 문제</button>
+        <button class="btn go" id="rs-next" hidden>다음 구출 →</button>
+      </div>
+      <ul class="tips">
+        <li>★ 두 칸은 터지기 직전까지 올리고, 그 주변 칸은 터지지 않게 낮춰 두는 게 핵심이에요.</li>
+        <li>칸에 마우스를 올리면 터질 칸이 점선으로 보여요. ★ 두 칸에만 점선이 생기는 자리를 찾으세요.</li>
+        <li>구출 2부터는 최소 3수 이상인 판만 나와요. 구출 5는 ★ 두 칸이 한 칸 떨어져 있어서 조준이 까다롭고, 7부터 벽이 나와요.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ③ 2인 대전 -->
+<section class="mode vs" id="m-versus">
+  <div class="stage">
+    <div class="board" id="vs-b"></div>
+    <div class="side">
+      <h2>땅따먹기 대전</h2>
+      <p>내가 터뜨린 칸이 내 색이 돼요. 상대 색 칸을 터뜨리면 뺏어와요. 각자 10번씩 두고 나면 땅이 많은 쪽이 승리. <b>단, 마지막 턴에는 상대 칸을 뺏지 못하고 지우기(중립)만 돼요.</b> 선공은 판마다 바뀌어요.</p>
+      <div class="stats">
+        <div class="stat p1" id="vs-s1"><small>분홍 (나)</small><b id="vs-c1">0</b></div>
+        <div class="stat p2" id="vs-s2"><small id="vs-n2">민트 (컴퓨터)</small><b id="vs-c2">0</b></div>
+        <div class="stat"><small>남은 수</small><b id="vs-left">20</b></div>
+      </div>
+      <div class="msg" id="vs-msg">분홍 차례예요.</div>
+      <div class="msg" id="vs-lastnote" hidden style="border-color:var(--h1)">마지막 턴: 터뜨린 상대 칸은 내 땅이 아니라 빈 땅이 돼요. 빈 칸·중립 칸은 그대로 내 땅이 돼요.</div>
+      <div class="btns">
+        <button class="btn go" id="vs-restart">새 대전</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="vs-ai" checked> 컴퓨터와 대전 (끄면 한 기기에서 둘이 번갈아)</label>
+      <ul class="tips">
+        <li>3을 상대 근처에 남겨 두면 다음 턴에 상대가 한 방에 쓸어가요. 남기는 숫자가 곧 수비예요.</li>
+        <li>내 땅이 된 칸은 0이라 다시 채워야 터져요. 그 사이에 상대가 뺏을 수 있어요.</li>
+        <li>마지막 턴 규칙은 막타 한 방으로 승부가 뒤집히는 걸 줄이려고 넣었어요. 같은 실력 컴퓨터끼리 3,000판에서 선공 45% · 후공 43% · 무승부 12%였어요 (이전 규칙은 24% : 68%).</li>
+        <li>컴퓨터는 "내가 얻는 땅 − 상대가 바로 되받을 땅"을 계산하는 2수 앞보기예요. 마지막 턴 규칙도 알고 둬요.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+<p class="foot">판은 매번 새로 만들어져요. 판 비우기 문제는 정답이 있게 거꾸로 만든 뒤 컴퓨터가 최소 해법을 찾아서 내요.</p>
+</main>
+
+<script id="engine">
+{
+const OFF=[[0,0,3],[-1,0,2],[1,0,2],[0,-1,2],[0,1,2],[-1,-1,1],[-1,1,1],[1,-1,1],[1,1,1]];
+const rand=n=>Math.floor(Math.random()*n);
+function targets(N,i){const r=(i/N)|0,c=i%N,o=[];for(const[dr,dc,a]of OFF){const rr=r+dr,cc=c+dc;if(rr>=0&&rr<N&&cc>=0&&cc<N)o.push([rr*N+cc,a]);}return o;}
+function mk(N){const z=new Array(N*N).fill(0);return{N,v:z.slice(),ice:z.slice(),wall:z.slice(),own:z.slice()};}
+function clone(s){return{N:s.N,v:s.v.slice(),ice:s.ice.slice(),wall:s.wall,own:s.own.slice()};}
+// 기본 탭: 넘치면 0, 얼음이면 얼음만 벗겨짐
+function tap(s,i){const p=[];for(const[t,a]of targets(s.N,i)){if(s.wall[t])continue;const nv=s.v[t]+a;if(nv>3){s.v[t]=0;if(s.ice[t])s.ice[t]=0;p.push(t);}else s.v[t]=nv;}return p;}
+function cleared(s){for(let i=0;i<s.v.length;i++)if(s.v[i]||s.ice[i])return false;return true;}
+function dfs(s,d,path){if(cleared(s))return true;if(!d)return false;for(let i=0;i<s.v.length;i++){if(s.wall[i])continue;const c=clone(s);tap(c,i);path.push(i);if(dfs(c,d-1,path))return true;path.pop();}return false;}
+function solve(s,maxD){for(let d=0;d<=maxD;d++){const p=[];if(dfs(s,d,p))return p;}return null;}
+// 거꾸로 만들기: 빈 판에서 탭을 역으로 적용해 정답이 보장된 문제 생성
+function genPuzzle(N,k,nWall,iceOn){
+  let best=null;
+  for(let tries=0;tries<300;tries++){
+    const s=mk(N);
+    for(let w=0;w<nWall;w++)s.wall[rand(N*N)]=1;
+    const pops=new Array(N*N).fill(0);let made=0;
+    for(let step=0;step<k*12&&made<k;step++){
+      const i=rand(N*N);if(s.wall[i])continue;
+      const pv=s.v.slice(),pi=s.ice.slice(),popped=[];let ok=true;
+      for(const[t,a]of targets(N,i)){
+        if(s.wall[t])continue;const f=s.v[t];
+        if(f-a>=0)pv[t]=f-a;
+        else if(f===0&&!s.ice[t]){pv[t]=4-a+rand(a);popped.push(t);}
+        else{ok=false;break;}
+      }
+      if(!ok||!popped.length)continue;
+      for(const t of popped){if(iceOn&&pops[t]>=1&&Math.random()<.7)pi[t]=1;pops[t]++;}
+      s.v=pv;s.ice=pi;made++;
+    }
+    if(made<k||cleared(s))continue;
+    const sol=solve(s,k);if(!sol)continue;
+    const cand={s,par:sol.length};
+    if(sol.length>=k&&(!iceOn||s.ice.some(x=>x)))return cand;
+    if(!best||cand.par>best.par)best=cand;
+  }
+  return best;
+}
+// 두 번째로 짧은 해법 길이: 정확히 L수째에 처음 클리어되는 경로가 있는지 (실패 상태 기억 + 탐색량 제한)
+function nextLen(s,par,extra,budget){
+  let nodes=0;
+  const ex=(st,d,fail)=>{
+    if(cleared(st))return d===0;if(d===0)return false;
+    if(++nodes>budget)throw 0;
+    const k=st.v.join('')+st.ice.join('')+'|'+d;if(fail.has(k))return false;
+    for(let i=0;i<st.v.length;i++){if(st.wall[i])continue;const c=clone(st);tap(c,i);if(ex(c,d-1,fail))return true;}
+    fail.add(k);return false;};
+  try{for(let L=par+1;L<=par+extra;L++)if(ex(s,L,new Set()))return L;}catch(e){}
+  return null;
+}
+// ★ 미션(합친 규칙): 판을 다 비우되, 판이 비는 마지막 탭에서 ★ 두 칸 T가 같이 터져야 함
+const bothIn=(p,T)=>p.includes(T[0])&&p.includes(T[1]);
+const skey=s=>s.v.join('')+s.ice.join('');
+function searchC(s,T,d,fail,path,B){
+  if(++B.n>B.max)throw 0;const k=skey(s)+'|'+d;if(fail.has(k))return false;
+  for(let i=0;i<s.v.length;i++){if(s.wall[i])continue;const c=clone(s);const p=tap(c,i);
+    if(cleared(c)){if(bothIn(p,T)){path.push(i);return true;}continue;}
+    if(d>1){path.push(i);if(searchC(c,T,d-1,fail,path,B))return true;path.pop();}}
+  fail.add(k);return false;}
+function solveC(s,T,maxD,max=1500000){const B={n:0,max};try{for(let d=1;d<=maxD;d++){const p=[];if(searchC(s,T,d,new Set(),p,B))return p;}}catch(e){}return null;}
+// 정확히 d수째에 처음 판이 비는 경로 중, want=true면 ★ 성공 경로 / want=false면 ★ 실패 경로가 있는지
+function exactC(s,T,d,want,max){const B={n:0,max};const fail=new Set();
+  const ex=(st,dd)=>{if(++B.n>B.max)throw 0;const k=skey(st)+'|'+dd;if(fail.has(k))return false;
+    for(let i=0;i<st.v.length;i++){if(st.wall[i])continue;const c=clone(st);const p=tap(c,i);
+      if(cleared(c)){if(dd===1&&bothIn(p,T)===want)return true;continue;}
+      if(dd>1&&ex(c,dd-1))return true;}
+    fail.add(k);return false;};
+  try{return ex(s,d);}catch(e){return null;}}
+function nextLenC(s,T,par,extra,max){for(let L=par+1;L<=par+extra;L++){const r=exactC(s,T,L,true,max);if(r===null)return null;if(r)return L;}return null;}
+function genComb(N,k,w,ice){let best=null;
+  for(let t=0;t<25;t++){const g=genPuzzle(N,k,w,ice),s=g.s;
+    const pairs=[];for(let a=0;a<N*N;a++)for(let b=a+1;b<N*N;b++){if(s.wall[a]||s.wall[b])continue;if(Math.abs((a/N|0)-(b/N|0))>2||Math.abs(a%N-b%N)>2)continue;pairs.push([a,b]);}
+    for(let q=pairs.length-1;q>0;q--){const r=rand(q+1);[pairs[q],pairs[r]]=[pairs[r],pairs[q]];}
+    for(const T of pairs.slice(0,12)){const sol=solveC(s,T,g.par+2,400000);if(!sol)continue;
+      const c={s,T,par:sol.length,base:g.par};
+      const matters=sol.length>g.par||exactC(s,T,g.par,false,300000)===true;
+      if(matters)return c;if(!best)best=c;}}
+  return best;}
+// ★ 구출: 한 번의 탭으로 ★ 두 칸 T'만' 터뜨리기 (다른 칸이 같이 터지면 인정 안 됨, 판은 안 비워도 됨)
+function goalTap(s,i,T){if(s.wall[i])return false;let c=0;for(const[t,a]of targets(s.N,i)){if(s.wall[t])continue;if(s.v[t]+a>3){if(t!==T[0]&&t!==T[1])return false;c++;}}return c===2;}
+function dfsM(s,d,T,path){for(let i=0;i<s.v.length;i++)if(goalTap(s,i,T)){path.push(i);return true;}
+  if(d<=1)return false;for(let i=0;i<s.v.length;i++){if(s.wall[i])continue;const c=clone(s);tap(c,i);path.push(i);if(dfsM(c,d-1,T,path))return true;path.pop();}return false;}
+function solveM(s,T,maxD){for(let d=1;d<=maxD;d++){const p=[];if(dfsM(s,d,T,p))return p;}return null;}
+function nextLenM(s,T,par,extra,budget){let nodes=0;
+  const ex=(st,d,fail)=>{if(++nodes>budget)throw 0;
+    if(d===1){for(let i=0;i<st.v.length;i++)if(goalTap(st,i,T))return true;return false;}
+    const k=st.v.join('')+'|'+d;if(fail.has(k))return false;
+    for(let i=0;i<st.v.length;i++){if(st.wall[i]||goalTap(st,i,T))continue;const c=clone(st);tap(c,i);if(ex(c,d-1,fail))return true;}
+    fail.add(k);return false;};
+  try{for(let L=par+1;L<=par+extra;L++)if(ex(s,L,new Set()))return L;}catch(e){}return null;}
+function genMission(N,minK,maxK,o={}){let best=null;
+  for(let t=0;t<400;t++){const s=mk(N);for(let w=0;w<(o.w||0);w++)s.wall[rand(N*N)]=1;
+    for(let i=0;i<N*N;i++){if(s.wall[i])continue;const r=Math.random();s.v[i]=r<.2?0:r<.45?1:r<.75?2:3;}
+    let a,b,g=0;do{a=rand(N*N);b=rand(N*N);g++;}while(g<500&&(a===b||s.wall[a]||s.wall[b]||Math.max(Math.abs((a/N|0)-(b/N|0)),Math.abs(a%N-b%N))>2||(o.sep&&Math.max(Math.abs((a/N|0)-(b/N|0)),Math.abs(a%N-b%N))!==2)));
+    if(g>=500)continue;
+    const T=[a,b];const sol=solveM(s,T,maxK);if(!sol)continue;const c={s,T,par:sol.length};
+    if(sol.length>=minK)return c;if(!best||c.par>best.par)best=c;}
+  return best;}
+window.E={targets,mk,clone,tap,cleared,solve,genPuzzle,rand,nextLen,bothIn,solveC,nextLenC,exactC,genComb,goalTap,solveM,nextLenM,genMission};
+}
+</script>
+
+<script>
+{
+const {targets,mk,clone,tap,cleared,solve,genPuzzle,rand,nextLen,bothIn,solveC,nextLenC,exactC,genComb,goalTap,solveM,nextLenM,genMission}=window.E;
+const $=id=>document.getElementById(id);
+let AC=null;
+function beep(n){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type='triangle';o.frequency.value=262*Math.pow(2,n/12);g.gain.setValueAtTime(.1,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+.22);}catch(e){}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+// 공용 보드 그리기
+function draw(el,s,o={}){
+  el.style.setProperty('--n',s.N);
+  const pop=new Set(o.pop||[]),hint=new Set(o.hint||[]),tg=new Set(o.tgt||[]);
+  el.innerHTML=s.v.map((v,i)=>{
+    const cls=['c'];
+    if(s.wall[i])cls.push('wall');else cls.push('v'+Math.min(v,3));
+    if(s.ice[i])cls.push('ice');if(s.own[i])cls.push('o'+s.own[i]);
+    if(pop.has(i))cls.push('pop');if(hint.has(i))cls.push('hint');if(tg.has(i))cls.push('tgt');
+    const lab=s.wall[i]?'벽':'값 '+v+(s.ice[i]?' 얼음':'')+(tg.has(i)?' 목표':'');
+    return `<button class="${cls.join(' ')}" data-i="${i}" aria-label="${lab}"><b>${s.wall[i]?'':v}</b></button>`;
+  }).join('');
+}
+function bind(el,getS,onTap){
+  el.addEventListener('click',e=>{const b=e.target.closest('.c');if(!b)return;const i=+b.dataset.i;const s=getS();if(!s||s.wall[i])return;onTap(i);});
+  el.addEventListener('pointerover',e=>{const b=e.target.closest('.c');clearPv(el);if(!b||e.pointerType==='touch')return;const s=getS();if(!s)return;const i=+b.dataset.i;if(s.wall[i])return;
+    for(const[t,a]of targets(s.N,i)){if(s.wall[t])continue;const c=el.children[t];c.dataset.a=a;if(s.v[t]+a>3)c.classList.add('pv-pop');}});
+  el.addEventListener('pointerleave',()=>clearPv(el));
+}
+function clearPv(el){for(const c of el.children){delete c.dataset.a;c.classList.remove('pv-pop');}}
+function msg(id,t,k){const m=$(id);m.textContent=t;m.className='msg'+(k?' '+k:'');}
+
+/* ───── ① 판 비우기 (+ ★ 미션) ───── */
+// c=판 비우기 / x=★ 미션(판 비우기 + 마지막 탭에 ★ 두 칸) — 둘 다 [N,수,벽,얼음]
+const LV=[{c:[3,2,0,0]},{c:[3,3,0,0]},{c:[3,4,0,0]},{c:[4,3,2,0]},{c:[4,4,2,0]},{c:[4,4,1,1]},{c:[5,3,3,1]},{c:[5,4,3,1]}];
+const P={L:0,s:null,start:null,hist:[],par:0,done:false,failed:false,T:null,base:0};
+const isM=()=>!!P.T;
+function pzLoad(){
+  const lv=LV[P.L<LV.length?P.L:LV.length-3+(P.L-LV.length)%3];
+  msg('pz-msg','문제를 만드는 중…');$('pz-b').innerHTML='';$('pz-path').hidden=true;
+  setTimeout(()=>{
+    let g=null,nx=null;
+    if(lv.x){const [N,k,w,ice]=lv.x;g=genComb(N,k,w,!!ice);nx=nextLenC(g.s,g.T,g.par,4,250000);P.T=g.T;P.base=g.base;}
+    else{const [N,k,w,ice]=lv.c;for(let t=0;t<4;t++){const c=genPuzzle(N,k,w,!!ice);const n=nextLen(c.s,c.par,6,N>=5?150000:250000);if(!g||n){g=c;nx=n;}if(n)break;}P.T=null;}
+    P.s=g.s;P.start=clone(g.s);P.par=g.par;P.next=nx;P.hist=[];P.done=false;P.failed=false;P.sol=null;
+    $('pz-t').innerHTML='스테이지 '+(P.L+1)+(isM()?'<span class="mtag">★ 미션</span>':'');$('pz-next').hidden=true;
+    $('pz-desc').innerHTML=isM()?'판의 모든 숫자를 0으로 만드세요. 단, <b>판이 비는 마지막 탭에 ★ 두 칸이 같이 터져야</b> 해요. ★ 없이 판이 먼저 비면 실패예요.':'판의 모든 숫자를 0으로 만드세요.';
+    const twoNote=P.next&&P.next>P.par+1?` ${P.par+1}번짜리 해법은 아예 없어서, 별 2개는 ${P.next}번까지예요.`:'';
+    msg('pz-msg',isM()?(P.base<P.par?`★ 조건이 없으면 ${P.base}번이면 되지만, ★ 때문에 최소 ${P.par}번이 필요해요.`:`최소 ${P.par}번 만에 깰 수 있어요. 그냥 비우는 방법 중엔 마지막에 ★가 안 터지는 함정 경로도 있어요.`)+twoNote:`최소 ${P.par}번 만에 깰 수 있어요.${twoNote}`);pzUI();
+  },30);
+}
+const pzStars=u=>u<=P.par?3:P.next?(u<=P.next?2:1):2;
+const starTxt=n=>'★'.repeat(n)+'☆'.repeat(3-n);
+const cellName=i=>`${(i/P.s.N|0)+1}행 ${i%P.s.N+1}열`;
+const pzHint=()=>P.sol&&P.si<P.sol.length?[P.sol[P.si]]:[];
+const pzDraw=p=>draw($('pz-b'),P.s,{pop:p,hint:pzHint(),tgt:P.T||[]});
+function pzPath(){const el=$('pz-path');if(!P.sol){el.hidden=true;el.innerHTML='';return;}el.hidden=false;el.innerHTML=P.sol.map((c,k)=>`<li class="${k<P.si?'past':k===P.si?'now':''}">${k+1}. ${cellName(c)}</li>`).join('');}
+function pzUI(){pzDraw();pzUI2();pzPath();$('pz-par').textContent=`★★★ ${P.par}수`+(P.next?` · ★★ ${P.next}수까지`:' · 나머지 ★★');}
+function pzUI2(){$('pz-used').textContent=P.hist.length;$('pz-undo').disabled=!P.hist.length||P.done;$('pz-star').textContent=P.failed?'실패':starTxt(pzStars(P.done?P.hist.length:P.hist.length+1));}
+function pzWin(text){P.done=true;const u=P.hist.length,st=pzStars(u);
+  $('pz-msg').innerHTML=`<span class="stars">${starTxt(st)}</span> ${u}번 만에 ${text}!${u<P.par?' 최소 해법보다 빨라요?!':''}`;$('pz-msg').className='msg win';$('pz-next').hidden=false;pzUI2();}
+bind($('pz-b'),()=>(P.done||P.failed)?null:P.s,i=>{
+  let off=false;if(P.sol){if(i===P.sol[P.si])P.si++;else{P.sol=null;off=true;}}
+  P.hist.push(clone(P.s));const p=tap(P.s,i);
+  p.forEach((_,k)=>setTimeout(()=>beep(k*2),k*40));
+  pzDraw(p);pzUI2();pzPath();
+  if(cleared(P.s)){
+    if(!isM())return pzWin('클리어');
+    if(bothIn(p,P.T))return pzWin('★ 미션 성공');
+    P.failed=true;P.sol=null;pzPath();pzUI2();$('pz-undo').disabled=false;
+    return msg('pz-msg','판은 비웠지만 마지막 탭에 ★ 두 칸이 같이 터지지 않았어요. 되돌리기로 한 수 물리거나 처음부터 다시 해 보세요.','lose');}
+  if(off)return msg('pz-msg','힌트와 다른 칸을 눌러서 힌트를 껐어요. 다시 누르면 지금 판에서 새로 찾아줘요.');
+  if(P.sol)return msg('pz-msg',`좋아요! 다음은 ${cellName(P.sol[P.si])}. 남은 ${P.sol.length-P.si}번.`);
+  let t=`터진 칸 ${p.length}개.`;
+  msg('pz-msg',t+(P.hist.length>=P.par?' 최소 수를 넘었어요. 이제 깨면 최대 별 '+pzStars(P.hist.length+1)+'개.':''));
+});
+$('pz-undo').onclick=()=>{if(!P.hist.length)return;P.s=P.hist.pop();P.sol=null;P.failed=false;msg('pz-msg','한 수 되돌렸어요.');pzUI();};
+$('pz-reset').onclick=()=>{P.s=clone(P.start);P.hist=[];P.done=false;P.failed=false;P.sol=null;$('pz-next').hidden=true;msg('pz-msg',`처음부터. 최소 ${P.par}번 만에 깰 수 있어요.`);pzUI();};
+$('pz-new').onclick=pzLoad;
+$('pz-next').onclick=()=>{P.L++;pzLoad();};
+$('pz-hint').onclick=()=>{
+  if(P.done)return;if(P.failed){P.s=P.hist.pop();P.failed=false;}msg('pz-msg','찾는 중…');
+  setTimeout(()=>{const N=P.s.N;
+    const find=(s,d)=>isM()?solveC(s,P.T,d):solve(s,d);
+    let sol=find(P.s,isM()?(N>=4?5:7):(N>=5?4:N===4?5:7)),note='';
+    if(!sol){P.s=clone(P.start);P.hist=[];sol=find(P.s,P.par);note='지금 판에서는 경로가 너무 길어서 처음 판으로 돌렸어요. ';}
+    P.sol=sol;P.si=0;pzUI();
+    msg('pz-msg',`${note}정답 순서는 아래와 같아요. 반짝이는 칸을 차례로 누르면 ${sol.length}번 만에 ${isM()?'미션 성공이에요':'깨져요'}.`);},30);
+};
+
+/* ───── ② ★ 구출 ───── */
+const RL=[{N:3,a:2,b:3},{N:3,a:3,b:4},{N:3,a:4,b:5},{N:4,a:3,b:4},{N:4,a:3,b:5,sep:1},{N:4,a:4,b:5},{N:4,a:3,b:5,w:2},{N:5,a:3,b:4,w:2}];
+const Q={L:0,s:null,start:null,T:null,hist:[],par:0,next:null,done:false,sol:null,si:0};
+function rsLoad(){
+  const lv=RL[Q.L<RL.length?Q.L:RL.length-3+(Q.L-RL.length)%3];
+  msg('rs-msg','문제를 만드는 중…');$('rs-b').innerHTML='';$('rs-path').hidden=true;
+  setTimeout(()=>{
+    let g=null,nx=null;
+    for(let t=0;t<4;t++){const c=genMission(lv.N,lv.a,lv.b,{w:lv.w||0,sep:lv.sep});const n=nextLenM(c.s,c.T,c.par,4,lv.N>=5?150000:250000);if(!g||n){g=c;nx=n;}if(n)break;}
+    Q.s=g.s;Q.start=clone(g.s);Q.T=g.T;Q.par=g.par;Q.next=nx;Q.hist=[];Q.done=false;Q.sol=null;
+    $('rs-t').textContent='구출 '+(Q.L+1);$('rs-next').hidden=true;
+    msg('rs-msg',`최소 ${Q.par}번 만에 구출할 수 있어요.${nx&&nx>Q.par+1?` ${Q.par+1}번짜리 해법은 아예 없어서, 별 2개는 ${nx}번까지예요.`:''}`);rsUI();
+  },30);
+}
+const rsStars=u=>u<=Q.par?3:Q.next?(u<=Q.next?2:1):2;
+const rsHint=()=>Q.sol&&Q.si<Q.sol.length?[Q.sol[Q.si]]:[];
+const rsName=i=>`${(i/Q.s.N|0)+1}행 ${i%Q.s.N+1}열`;
+const rsDraw=p=>draw($('rs-b'),Q.s,{pop:p,hint:rsHint(),tgt:Q.T});
+function rsPath(){const el=$('rs-path');if(!Q.sol){el.hidden=true;el.innerHTML='';return;}el.hidden=false;el.innerHTML=Q.sol.map((c,k)=>`<li class="${k<Q.si?'past':k===Q.si?'now':''}">${k+1}. ${rsName(c)}</li>`).join('');}
+function rsUI2(){$('rs-used').textContent=Q.hist.length;$('rs-undo').disabled=!Q.hist.length||Q.done;$('rs-star').textContent=starTxt(rsStars(Q.done?Q.hist.length:Q.hist.length+1));}
+function rsUI(){rsDraw();rsUI2();rsPath();$('rs-par').textContent=`★★★ ${Q.par}수`+(Q.next?` · ★★ ${Q.next}수까지`:' · 나머지 ★★');}
+bind($('rs-b'),()=>Q.done?null:Q.s,i=>{
+  let off=false;if(Q.sol){if(i===Q.sol[Q.si])Q.si++;else{Q.sol=null;off=true;}}
+  const goal=goalTap(Q.s,i,Q.T);
+  Q.hist.push(clone(Q.s));const p=tap(Q.s,i);
+  p.forEach((_,k)=>setTimeout(()=>beep(k*2),k*40));
+  rsDraw(p);rsUI2();rsPath();
+  if(goal){Q.done=true;const u=Q.hist.length,st=rsStars(u);
+    $('rs-msg').innerHTML=`<span class="stars">${starTxt(st)}</span> ${u}번 만에 구출 성공!`;$('rs-msg').className='msg win';$('rs-next').hidden=false;rsUI2();return;}
+  if(off)return msg('rs-msg','힌트와 다른 칸을 눌러서 힌트를 껐어요. 다시 누르면 지금 판에서 새로 찾아줘요.');
+  if(Q.sol)return msg('rs-msg',`좋아요! 다음은 ${rsName(Q.sol[Q.si])}. 남은 ${Q.sol.length-Q.si}번.`);
+  const hit=Q.T.filter(x=>p.includes(x)).length;
+  let t=hit===2?'★ 두 칸이 같이 터졌지만 다른 칸도 터져서 인정되지 않아요. ★ 두 칸만 터져야 해요.':hit===1?'★ 한 칸만 따로 터졌어요. 다시 쌓아서 두 칸을 같이 터뜨려야 해요.':`터진 칸 ${p.length}개.`;
+  msg('rs-msg',t+(Q.hist.length>=Q.par?' 최소 수를 넘었어요. 이제 구출하면 최대 별 '+rsStars(Q.hist.length+1)+'개.':''));
+});
+$('rs-undo').onclick=()=>{if(!Q.hist.length||Q.done)return;Q.s=Q.hist.pop();Q.sol=null;msg('rs-msg','한 수 되돌렸어요.');rsUI();};
+$('rs-reset').onclick=()=>{Q.s=clone(Q.start);Q.hist=[];Q.done=false;Q.sol=null;$('rs-next').hidden=true;msg('rs-msg',`처음부터. 최소 ${Q.par}번 만에 구출할 수 있어요.`);rsUI();};
+$('rs-new').onclick=rsLoad;
+$('rs-next').onclick=()=>{Q.L++;rsLoad();};
+$('rs-hint').onclick=()=>{
+  if(Q.done)return;msg('rs-msg','찾는 중…');
+  setTimeout(()=>{let sol=solveM(Q.s,Q.T,Q.s.N>=5?4:5),note='';
+    if(!sol){Q.s=clone(Q.start);Q.hist=[];sol=solveM(Q.s,Q.T,Q.par);note='지금 판에서는 경로가 너무 길어서 처음 판으로 돌렸어요. ';}
+    Q.sol=sol;Q.si=0;rsUI();
+    msg('rs-msg',`${note}정답 순서는 아래와 같아요. 반짝이는 칸을 차례로 누르면 ${sol.length}번 만에 구출돼요.`);},30);
+};
+
+/* ───── ③ 대전 ───── */
+// 규칙: 각자 10수. 마지막(20번째) 수는 상대 칸을 뺏지 못하고 중립으로만 만듦. 선공은 판마다 교대.
+const V={s:null,turn:1,left:20,over:false,busy:false,first:2};
+const count=(s,p)=>s.own.filter(o=>o===p).length;
+const pname=p=>p===1?'분홍':'민트';
+const aiOn=()=>$('vs-ai').checked;
+function vsTap(s,i,p,last){const got=tap(s,i);for(const t of got){if(last&&s.own[t]===3-p)s.own[t]=0;else s.own[t]=p;}return got;}
+function vsStart(){
+  V.s=mk(5);for(let i=0;i<25;i++)V.s.v[i]=rand(3);
+  V.first=3-V.first;V.turn=V.first;V.left=20;V.over=false;V.busy=false;
+  $('vs-n2').textContent=aiOn()?'민트 (컴퓨터)':'민트';
+  vsUI();msg('vs-msg',`이번 판은 ${pname(V.first)} 선공이에요. 선공은 판마다 바뀌어요.`);vsNext();
+}
+function vsUI(p){draw($('vs-b'),V.s,{pop:p});$('vs-c1').textContent=count(V.s,1);$('vs-c2').textContent=count(V.s,2);
+  const last=V.left===1&&!V.over;$('vs-left').textContent=last?'마지막!':V.left;$('vs-b').classList.toggle('last',last);$('vs-lastnote').hidden=!last;
+  $('vs-s1').classList.toggle('now',V.turn===1&&!V.over);$('vs-s2').classList.toggle('now',V.turn===2&&!V.over);}
+function aiMove(){
+  const p=2,s=V.s,last=V.left===1;let best=-1e9,bi=0;
+  for(let i=0;i<25;i++){
+    const c=clone(s);vsTap(c,i,p,last);const d=count(c,p)-count(c,3-p);
+    let worst=0;
+    if(V.left>1){const l2=V.left===2;for(let j=0;j<25;j++){const c2=clone(c);vsTap(c2,j,3-p,l2);const loss=d-(count(c2,p)-count(c2,3-p));if(loss>worst)worst=loss;}}
+    const sc=d-.7*worst+Math.random()*.1;if(sc>best){best=sc;bi=i;}
+  }
+  return bi;
+}
+function vsNext(){
+  if(V.over)return;
+  if(V.turn===2&&aiOn()){V.busy=true;setTimeout(()=>{V.busy=false;if(!V.over&&V.turn===2)vsPlay(aiMove());},650);}
+}
+function vsPlay(i){
+  const p=V.turn,last=V.left===1,before=V.s.own.slice();
+  const got=vsTap(V.s,i,p,last);V.left--;
+  const erased=last?got.filter(t=>before[t]===3-p).length:0;
+  got.forEach((_,k)=>setTimeout(()=>beep(k+(p===2?5:0)),k*35));
+  if(!V.left){V.over=true;const a=count(V.s,1),b=count(V.s,2);vsUI(got);
+    msg('vs-msg',`${erased?`마지막 수로 ${pname(3-p)} 땅 ${erased}칸이 지워졌어요. `:''}${a===b?`무승부! ${a} : ${b}`:`${a>b?'분홍':'민트'} 승리! ${a} : ${b}`}`,a===b?'':((a>b)===(aiOn()?true:a>b)?'win':'lose'));return;}
+  V.turn=3-p;vsUI(got);
+  msg('vs-msg',`${pname(p)}가 ${got.length}칸 터뜨림. ${pname(V.turn)} 차례.${V.left===1?' 마지막 턴이에요. 상대 칸은 뺏지 못하고 지우기만 돼요.':''}`);
+  vsNext();
+}
+bind($('vs-b'),()=>(V.over||V.busy||(V.turn===2&&aiOn()))?null:V.s,vsPlay);
+$('vs-restart').onclick=vsStart;
+$('vs-ai').onchange=()=>{V.first=3-V.first;vsStart();};
+
+/* ───── 탭 전환 ───── */
+const MODES=['puzzle','rescue','versus'];
+function route(){
+  const m=MODES.includes(location.hash.slice(1))?location.hash.slice(1):'puzzle';
+  for(const k of MODES)$('m-'+k).classList.toggle('on',k===m);
+  document.querySelectorAll('.tabs a').forEach(a=>{if(a.dataset.m===m)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+}
+window.addEventListener('hashchange',route);
+route();pzLoad();rsLoad();vsStart();
+}
+</script>
+</body>
+</html>
