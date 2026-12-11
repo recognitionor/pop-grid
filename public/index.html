@@ -94,6 +94,7 @@ button{font:inherit;color:inherit}
 .tips{font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
 .tips li{margin:4px 0}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.lvsel{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}.lvsel button{flex:1 1 70px;min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--panel);color:var(--mute);cursor:pointer;font:inherit;font-weight:600}.lvsel button.on{border-color:var(--p2);color:var(--ink);background:#1f3a3f}
 .chk input{width:22px;height:22px;accent-color:var(--h2)}
 .queue{display:flex;gap:6px}
 .queue span{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font-family:Jua,"IBM Plex Sans KR",sans-serif;font-size:20px}
@@ -191,12 +192,12 @@ button{font:inherit;color:inherit}
       <div class="btns">
         <button class="btn go" id="vs-restart">새 대전</button>
       </div>
-      <label class="chk"><input type="checkbox" id="vs-ai" checked> 컴퓨터와 대전 (끄면 한 기기에서 둘이 번갈아)</label>
+      <div class="lvsel" id="vs-lv" role="group" aria-label="상대 선택"><button data-lv="1">컴퓨터 쉬움</button><button data-lv="2" class="on">컴퓨터 보통</button><button data-lv="3">컴퓨터 어려움</button><button data-lv="0">2인 (한 기기)</button></div>
       <ul class="tips">
         <li>3을 상대 근처에 남겨 두면 다음 턴에 상대가 한 방에 쓸어가요. 남기는 숫자가 곧 수비예요.</li>
         <li>내 땅이 된 칸은 0이라 다시 채워야 터져요. 그 사이에 상대가 뺏을 수 있어요.</li>
         <li>마지막 턴 규칙은 막타 한 방으로 승부가 뒤집히는 걸 줄이려고 넣었어요. 같은 실력 컴퓨터끼리 3,000판에서 선공 45% · 후공 43% · 무승부 12%였어요 (이전 규칙은 24% : 68%).</li>
-        <li>컴퓨터는 "내가 얻는 땅 − 상대가 바로 되받을 땅"을 계산하는 2수 앞보기예요. 마지막 턴 규칙도 알고 둬요.</li>
+        <li>컴퓨터 난이도 — <b>쉬움</b>: 10번 중 4번은 아무 데나 두고, 나머지는 당장 땅을 가장 많이 얻는 칸. <b>보통</b>: "내가 얻는 땅 − 상대가 바로 되받을 땅"을 보는 2수 앞보기. <b>어려움</b>: 내 수 → 상대 최선 → 내 수까지 3수를 끝까지 읽어요. 모두 마지막 턴 규칙을 알고 둬요. 컴퓨터끼리 붙이면 한 단계 위가 아래를 92~97% 이겨요.</li>
       </ul>
     </div>
   </div>
@@ -448,12 +449,22 @@ $('rs-hint').onclick=()=>{
 const V={s:null,turn:1,left:20,over:false,busy:false,first:2};
 const count=(s,p)=>s.own.filter(o=>o===p).length;
 const pname=p=>p===1?'분홍':'민트';
-const aiOn=()=>$('vs-ai').checked;
+let VLV=2;try{const x=+localStorage.getItem('pg-vs-lv');if(x>=0&&x<=3)VLV=x;}catch(e){}
+const aiOn=()=>VLV>0;
+const LVNAME=['','쉬움','보통','어려움'];
+const vsDiff=(s,p)=>{let d=0;for(const o of s.own)d+=(o===p)-(o===3-p);return d;};
+// 어려움: 알파베타 미니맥스. q = 지금 둘 사람, left = 남은 수(1이면 마지막 턴 규칙 적용)
+function vsAB(s,left,d,q,p,a,b){
+  if(!d||!left)return vsDiff(s,p);
+  const me=q===p;let best=me?-999:999;
+  for(let i=0;i<25;i++){const c=clone(s);vsTap(c,i,q,left===1);const v=vsAB(c,left-1,d-1,3-q,p,a,b);
+    if(me){if(v>best)best=v;if(best>a)a=best;}else{if(v<best)best=v;if(best<b)b=best;}if(a>=b)break;}
+  return best;}
 function vsTap(s,i,p,last){const got=tap(s,i);for(const t of got){if(last&&s.own[t]===3-p)s.own[t]=0;else s.own[t]=p;}return got;}
 function vsStart(){
   V.s=mk(5);for(let i=0;i<25;i++)V.s.v[i]=rand(3);
   V.first=3-V.first;V.turn=V.first;V.left=20;V.over=false;V.busy=false;
-  $('vs-n2').textContent=aiOn()?'민트 (컴퓨터)':'민트';
+  $('vs-n2').textContent=aiOn()?`민트 (컴퓨터·${LVNAME[VLV]})`:'민트';
   vsUI();msg('vs-msg',`이번 판은 ${pname(V.first)} 선공이에요. 선공은 판마다 바뀌어요.`);vsNext();
 }
 function vsUI(p){draw($('vs-b'),V.s,{pop:p});$('vs-c1').textContent=count(V.s,1);$('vs-c2').textContent=count(V.s,2);
@@ -461,11 +472,15 @@ function vsUI(p){draw($('vs-b'),V.s,{pop:p});$('vs-c1').textContent=count(V.s,1)
   $('vs-s1').classList.toggle('now',V.turn===1&&!V.over);$('vs-s2').classList.toggle('now',V.turn===2&&!V.over);}
 function aiMove(){
   const p=2,s=V.s,last=V.left===1;let best=-1e9,bi=0;
+  if(VLV===1&&Math.random()<.4)return rand(25);
   for(let i=0;i<25;i++){
     const c=clone(s);vsTap(c,i,p,last);const d=count(c,p)-count(c,3-p);
-    let worst=0;
-    if(V.left>1){const l2=V.left===2;for(let j=0;j<25;j++){const c2=clone(c);vsTap(c2,j,3-p,l2);const loss=d-(count(c2,p)-count(c2,3-p));if(loss>worst)worst=loss;}}
-    const sc=d-.7*worst+Math.random()*.1;if(sc>best){best=sc;bi=i;}
+    let sc=d;
+    if(VLV===2){let worst=0;
+      if(V.left>1){const l2=V.left===2;for(let j=0;j<25;j++){const c2=clone(c);vsTap(c2,j,3-p,l2);const loss=d-(count(c2,p)-count(c2,3-p));if(loss>worst)worst=loss;}}
+      sc=d-.7*worst;}
+    else if(VLV===3)sc=vsAB(c,V.left-1,2,3-p,p,-999,999);
+    sc+=Math.random()*.1;if(sc>best){best=sc;bi=i;}
   }
   return bi;
 }
@@ -486,7 +501,9 @@ function vsPlay(i){
 }
 bind($('vs-b'),()=>(V.over||V.busy||(V.turn===2&&aiOn()))?null:V.s,vsPlay);
 $('vs-restart').onclick=vsStart;
-$('vs-ai').onchange=()=>{V.first=3-V.first;vsStart();};
+function vsLvUI(){for(const b of $('vs-lv').children)b.classList.toggle('on',+b.dataset.lv===VLV);}
+vsLvUI();
+$('vs-lv').onclick=e=>{const b=e.target.closest('button');if(!b)return;VLV=+b.dataset.lv;try{localStorage.setItem('pg-vs-lv',VLV);}catch(e){}vsLvUI();V.first=3-V.first;vsStart();};
 
 /* ───── 탭 전환 ───── */
 const MODES=['puzzle','rescue','versus'];
