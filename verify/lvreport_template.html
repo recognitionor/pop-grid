@@ -56,20 +56,20 @@ section{display:grid;gap:14px;min-width:0}
 <header>
   <span class="eyebrow">레벨 설계 v1 · 2026-12-12</span>
   <h1>터지는 격자 레벨 설계</h1>
-  <p>판 비우기 60판, ★ 구출 40판의 고정 스테이지와 난이도 곡선이에요. 모든 판은 최소 수와 두 번째 해법 길이를 정확히 계산했고, 게임 엔진으로 따로 검산했어요.</p>
-  <div class="facts"><span>판 비우기 <b>60</b></span><span>★ 구출 <b>40</b></span><span>후보 <b>4,466</b>판 중 선택</span><span>검산 오류 <b>0</b>/100</span><span>장식용 벽·얼음 <b>0</b></span></div>
+  <p>__INTRO__ 모든 판은 최소 수와 두 번째 해법 길이를 정확히 계산했고, 게임 엔진으로 따로 검산했어요.</p>
+  <div class="facts">__FACTS__</div>
 </header>
 
 <section>
   <h2>난이도 곡선</h2>
-  <p>세로축 bits는 아무 칸이나 눌러서 별 3개를 받을 확률을 거꾸로 센 값이에요. 1 오르면 운으로 깰 확률이 절반이 돼요. 10판이 한 장이고, 장마다 5·9번째에서 쉬어 가고 10번째가 정점이에요. 테두리 원은 새 요소가 처음 나오는 판이에요.</p>
+  <p>장 띠 위 숫자는 장 번호예요(아래 판 미리보기에 장 이름). 세로축 bits는 아무 칸이나 눌러서 별 3개를 받을 확률을 거꾸로 센 값이에요. 1 오르면 운으로 깰 확률이 절반이 돼요. 10판이 한 장이고, 장마다 5·9번째에서 쉬어 가고 10번째가 정점이에요. 테두리 원은 새 요소가 처음 나오는 판이에요.</p>
   <div class="chart" id="c-pz"><svg id="svg-pz" role="img" aria-label="판 비우기 스테이지별 난이도"></svg><div class="tip" hidden></div></div>
   <div class="chart" id="c-rs"><svg id="svg-rs" role="img" aria-label="구출 스테이지별 난이도"></svg><div class="tip" hidden></div></div>
 </section>
 
 <section>
   <h2>판 미리보기</h2>
-  <div class="tabs" role="group" aria-label="모드"><button id="t-pz" aria-pressed="true">판 비우기 60</button><button id="t-rs" aria-pressed="false">★ 구출 40</button></div>
+  <div class="tabs" role="group" aria-label="모드"><button id="t-pz" aria-pressed="true">판 비우기 __NPZ__</button><button id="t-rs" aria-pressed="false">★ 구출 __NRS__</button></div>
   <div class="key"><span><i class="sw v0"></i>0</span><span><i class="sw v1"></i>1</span><span><i class="sw v2"></i>2</span><span><i class="sw v3"></i>3</span><span><i class="sw wl"></i>벽</span><span><i class="sw ic" style="background:var(--h0)"></i>얼음</span><span>★ 구출 목표</span><span style="font-family:var(--f-data);font-size:12px">par = 별 3개 · next = 별 2개</span></div>
   <div class="boards" id="boards"></div>
 </section>
@@ -79,7 +79,7 @@ section{display:grid;gap:14px;min-width:0}
   <div class="notes">
     <div><b>얼음 규칙</b>값이 0이어도 한 번은 터뜨려야 사라지는 칸. 실제 엔진 동작에 맞춘 것이고, "두 번 터져야 사라짐"으로 바꾸면 레벨을 다시 생성해야 해요.</div>
     <div><b>bits는 가설</b>사람이 느끼는 난이도와 맞는지는 플레이 기록으로 확인해야 해요. 게임 화면 아래 "플레이 기록 복사"로 모을 수 있어요.</div>
-    <div><b>★ 개수</b>구출 1–2는 ★1 튜토리얼, 3–15 ★2, 16–25 ★3, 26–39 ★3~4, 40 보스 ★5.</div>
+    <div><b>★ 개수</b>구출 1–2는 ★1 튜토리얼, 그 뒤 장마다 ★2 → 3 → 4 → 5로 늘어나요. 장 구성은 design/curve.json.</div>
     <div><b>대전</b>규칙·AI 3단계는 확정. 강할수록 마지막 한 수로 뒤집히는 판이 많은 점은 플레이 테스트 후 판단.</div>
   </div>
 </section>
@@ -92,15 +92,15 @@ function chart(key,title){
   const L=D[key],svg=document.getElementById('svg-'+key),box=document.getElementById('c-'+key),tip=box.querySelector('.tip');
   const W=960,H=300,ml=44,mr=14,mt=34,mb=30,iw=W-ml-mr,ih=H-mt-mb;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  const yMax=24,x=s=>ml+(s-0.5)*iw/L.length,y=b=>mt+ih-(b/yMax)*ih;
+  const yMax=Math.ceil(Math.max(...L.map(d=>d.b))/4)*4,x=s=>ml+(s-0.5)*iw/L.length,y=b=>mt+ih-(b/yMax)*ih;
   el('text',{x:ml,y:16,class:'cn',style:'font-size:14px;fill:var(--ink)'},svg).textContent=title;
   const chs=[...new Set(L.map(d=>d.c))];
   chs.forEach((c,k)=>{const ds=L.filter(d=>d.c===c),x0=x(ds[0].s)-iw/L.length/2,x1=x(ds.at(-1).s)+iw/L.length/2;
     if(k%2===0)el('rect',{x:x0,y:mt,width:x1-x0,height:ih,fill:'var(--band)'},svg);
-    el('text',{x:x0+6,y:mt+14,class:'cn'},svg).textContent=ds[0].cn;});
+    el('text',{x:x0+4,y:mt+14,class:'cn'},svg).textContent=chs.length>8?ds[0].c:ds[0].cn;});
   for(let b=0;b<=yMax;b+=4){el('line',{x1:ml,x2:W-mr,y1:y(b),y2:y(b),stroke:'var(--line)','stroke-width':1,'stroke-dasharray':b?'2 4':''},svg);
     el('text',{x:ml-8,y:y(b)+4,'text-anchor':'end'},svg).textContent=b;}
-  L.forEach(d=>{if((d.s-1)%10===0||d.s===L.length)el('text',{x:x(d.s),y:H-10,'text-anchor':'middle'},svg).textContent=d.s;});
+  const step=L.length>120?50:10;L.forEach(d=>{if((d.s-1)%step===0||d.s===L.length)el('text',{x:x(d.s),y:H-10,'text-anchor':'middle'},svg).textContent=d.s;});
   chs.forEach(c=>{const ds=L.filter(d=>d.c===c);el('polyline',{points:ds.map(d=>x(d.s)+','+y(d.b)).join(' '),fill:'none',stroke:'var(--h2)','stroke-width':2,'stroke-linejoin':'round'},svg);});
   L.forEach(d=>{const cx=x(d.s),cy=y(d.b);
     const dot=el('circle',{cx,cy,r:d.intro?6:4,fill:d.intro?'var(--bg)':'var(--h2)',stroke:d.intro?'var(--h1)':'var(--panel)','stroke-width':2},svg);

@@ -3,7 +3,7 @@
 // 출력: par next nopt sets | 장애물마다 "w칸:par/sets" 또는 "i칸:par/sets" (그 장애물을 없앴을 때)
 #include "lvcore.h"
 int main(void) {
-  ttInit(25);
+  ttInit(25); d4Load();
   int mode, N;
   while (scanf("%d %d", &mode, &N) == 2) {
     int nT, T[9], nc = N * N, v[25], ice[25], wl[25];
@@ -12,6 +12,7 @@ int main(void) {
     for (int c = 0; c < nc; c++) scanf("%d", &ice[c]);
     for (int c = 0; c < nc; c++) scanf("%d", &wl[c]);
     int maxPar = N == 5 ? 6 : 8, extra = N == 5 ? 2 : 3;
+    { int anyWall = 0; for (int c = 0; c < nc; c++) anyWall |= wl[c]; if (D4 && N == 4 && !anyWall) maxPar = 10; }
     // variant -1 = 원래 판, 그 외 = 해당 칸 장애물 제거
     for (int var = -1; var < nc; var++) {
       if (var >= 0 && !wl[var] && !ice[var]) continue;

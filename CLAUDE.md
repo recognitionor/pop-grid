@@ -11,7 +11,9 @@
 | `README.md` | 공개 저장소용 소개 |
 | `deploy.sh` | GitHub 공개 저장소 생성·푸시 + Cloudflare Pages 배포 스크립트 |
 | `verify/` | 규칙 검증에 쓴 C/Python 프로그램과 검산용 맵(`maps.json`), 레벨 생성·검산 도구(`lvcore.h`, `lvpool.c`, `lvcheck.c`, `lvselect.py`, `lvdoc.py`, `embed.py`, `checklevels.js`, `golden.js`) |
-| `design/` | **제작 기준 문서**: `RULES.md`(규칙 명세), `LEVELS.md`(레벨 설계표), `levels.json`(고정 스테이지 100판), `golden.json`(규칙 테스트 벡터: 탭 400 + 대전 120), `level-design.html`(곡선 리포트) |
+| `design/` | **제작 기준 문서**: `RULES.md`(규칙 명세), `LEVELS.md`(레벨 설계표), `curve.json`(300판 곡선 정의), `levels.json`(고정 스테이지 300판), `DATA.md`(원격 배포 형식), `golden.json`(규칙 테스트 벡터: 탭 400 + 대전 120), `level-design.html`(곡선 리포트) |
+| `public/levels/` | 원격 배포용 레벨 팩 (manifest + 50판 팩 6개). https://pop-grid.pages.dev/levels/manifest.json |
+| `unity/` | **Unity 6 물방울 버전** (`unity/README.md`). 엔진 C# 이식·테스트, 레벨 저장소, 물방울 연출 시안. 시안 빌드: https://drops.pop-grid.pages.dev |
 | `CLAUDE.md` | 이 문서 |
 
 온라인 미리보기(claude.ai 아티팩트, 소유자만 열람): https://claude.ai/artifact/9AmcKrJGt1SwPQCpvhxsRR
@@ -31,14 +33,14 @@
 - 별: 3개 = 최소 수, 2개 = *실제로 존재하는* 두 번째로 짧은 해법 길이 이내, 1개 = 그 이상.
   (최소 수 +1짜리 해법이 아예 없는 판이 많아서 "최소+1"이 아니라 실제 두 번째 길이를 계산함 — `nextLen`)
 - 힌트: 정답 순서 전체를 보여주고 다음 칸을 하이라이트. 다른 칸을 누르면 힌트 꺼짐.
-- **고정 스테이지 60판** (`design/levels.json` → `public/index.html`의 `<script id="levels">`에 `verify/embed.py`로 삽입). 6장: 3×3 / 4×4 / 벽 / 얼음 / 벽+얼음 / 5×5.
+- **고정 스테이지 200판(20장)** (`design/levels.json` → `public/index.html`의 `<script id="levels">`에 `verify/embed.py`로 삽입). 장 구성은 `design/curve.json`. 스테이지 고르기는 장별 optgroup.
 - 힌트: 처음 상태면 저장된 정답, 진행 중이면 제한 탐색 후 실패 시 처음 판 + 저장된 정답.
 - 별 기록(`pg-save`)·플레이 기록(`pg-log`, 페이지 아래 "플레이 기록 복사")은 localStorage. 스테이지 고르기 드롭다운.
 - (`genPuzzle` 등 무작위 생성 함수는 엔진에 남아 있지만 화면에서는 안 씀)
 
 ### ② ★ 구출
 - 흰 테두리 ★ 칸들**만** 한 번의 탭으로 동시에 터뜨리면 성공. 다른 칸이 같이 터지면 인정 안 됨. 판은 안 비워도 됨.
-- **고정 스테이지 40판**, ★ 개수 1~5 (`goalTap`이 T 길이 일반화됨). 구출 1–2 ★1, 3–15 ★2, 16–25 ★3, 26–39 ★3~4, 40 보스 ★5.
+- **고정 스테이지 100판(10장)**, ★ 개수 1~5 (`goalTap`이 T 길이 일반화됨). 구출 1–2만 ★1, 마지막 장 ★5.
 - 함수: `goalTap`, `solveM`, `nextLenM`, `genMission`.
 
 ### ③ 2인 대전 (땅따먹기)
@@ -91,15 +93,25 @@
    구출 1: ★1 / 2~3: ★2 / 4~7: ★3 / 8~: ★4 / 가끔 보스: ★5~6.
    주의: 4×4 이상에서는 ★들이 한 탭 범위(3×3) 안에 모두 들어가야 함. ★5개 이상은 안쪽 칸 탭만 가능.
    `goalTap`을 T 배열 길이 일반화(현재 2 고정)하고 `genMission`에 k 인자 추가하면 됨.
-3. ~~고정 스테이지~~ **완료 (2026-12-12)**: 판 비우기 60 + 구출 40. 난이도 점수 bits = −log2(무작위로 별3 받을 확률). 근거는 `design/LEVELS.md`, 리포트 https://claude.ai/artifact/Fe8zmtKeiCoa3XA5V3LMWn (소유자만).
+3. ~~고정 스테이지~~ **완료 (2026-12-12)**: 판 비우기 200 + 구출 100 (사용자가 300판으로 정함, 나중에 사내 스태틱 또는 Firebase로 원격 배포 예정 → `design/DATA.md`). 레벨 id = 판 모양 해시(순서 바뀌어도 별 기록 유지). 난이도 점수 bits = −log2(무작위로 별3 받을 확률). 근거는 `design/LEVELS.md`, 리포트 https://claude.ai/artifact/Fe8zmtKeiCoa3XA5V3LMWn (소유자만).
    **다음**: 플레이 테스트 기록(pg-log)으로 bits가 체감 난이도와 맞는지 보정 → 안 맞으면 `lvselect.py` 곡선 조정 후 재생성. 그다음 Unity 이식(사용자는 Unity 6 사용 의향, 물방울 연출 계획은 대화 기록 참고: 비 오는 유리창 추천, SVG/셰이더 물방울, 탭 연출 0.6초).
 4. 판 검사 도구: 판을 입력하면 깰 수 있는지·최소 몇 수인지 알려주는 에디터 (벽·얼음 수동 배치 스테이지용).
 5. PvP 확장 아이디어: 같은 퍼즐을 각자 풀고 적은 수로 깬 사람이 이기는 비동기 PvP (선후공 문제 없음).
 
 ## 레벨 파이프라인 (요약)
 
-`lvpool`(후보 생성+정확 지표, 3×3·4×4 par≤8, 5×5 par≤6) → `lvselect.py`(대칭 중복 제거, 장별 톱니 곡선, 장애물 의미 검사 `lvcheck`) → `levels.json` → `lvdoc.py`/`embed.py` → `checklevels.js`(JS 엔진 독립 검산: 정답 재생, BFS 최소성, next).
+`lvpool`(후보 생성+정확 지표, 3×3·4×4 par≤8 — 벽 없는 4×4는 `DIST4` 표로 par≤10, 5×5 par≤6) → `lvselect.py`(대칭 중복 제거, 장별 톱니 곡선, 장애물 의미 검사 `lvcheck`) → `levels.json` → `lvdoc.py`/`embed.py` → `checklevels.js`(JS 엔진 독립 검산: 정답 재생, BFS 최소성, next).
+한 번에 돌리기: `DIST4=… LVCACHE=… bash verify/lvbuild.sh 풀파일`. 4×4 최소 수 표는 `verify/dist4.c`(pthread, 2분, 2GB — 저장소에 넣지 말 것, 스크래치에 생성).
 얼음 후보는 `pzi` 모드(넣었을 때 결과가 바뀌는 칸에만)로 만들어야 함 — 무작위 얼음은 84%가 장식용이었음.
+
+## Unity (unity/)
+
+- Unity 6000.3.0f1, Built-in RP, 명령줄(batchmode)로 장면 생성·테스트·스냅샷·WebGL 빌드 (`unity/README.md`). 라이선스는 이 Mac에서 batchmode 동작 확인됨.
+- `Core`(엔진, Unity 의존성 없음) / `Runtime`(LevelRepository, BoardView, GameController) / `Shaders`(Droplet, Glass) / `Tests`(골든 520 + 레벨 + AI) / `Editor/Tools.cs`.
+- 장면·재질은 `Tools.BuildScene`이 코드로 생성. 연출 확인은 `Tools.Shots` → `Shots/*.png` (저장소 밖).
+- 시안 HUD는 IMGUI 영문 (한글 폰트 없음). 다음: 정식 UI + 한글 폰트, 대전 화면, 소리·진동, Android APK.
+- WebGL 시안은 Cloudflare `pop-grid` 프로젝트의 `drops` 브랜치로 배포: `npx wrangler pages deploy unity/Builds/WebGL --project-name pop-grid --branch drops`.
+- 헤드리스 Chrome 캡처 주의: mac에서 창 최소 너비가 500px라 412px로 찍으면 오른쪽이 잘려 보임 (게임 문제 아님).
 
 ## 작업 시 주의
 

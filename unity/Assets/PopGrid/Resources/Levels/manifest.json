@@ -1,0 +1,64 @@
+{
+ "schemaVersion": 1,
+ "dataVersion": "20261212-1",
+ "packs": [
+  {
+   "mode": "puzzle",
+   "file": "puzzle-001-050.json",
+   "first": 1,
+   "last": 50,
+   "count": 50,
+   "bytes": 11017,
+   "sha256": "8e72bcffd67988f6c8d65f8b2d751e7bdfd3075507876b8a73b574aebe8066fb"
+  },
+  {
+   "mode": "puzzle",
+   "file": "puzzle-051-100.json",
+   "first": 51,
+   "last": 100,
+   "count": 50,
+   "bytes": 12397,
+   "sha256": "46f4675b68f28def6e854a0041f6028cb2d3345e6bb83330c8e2712f24f9b2e1"
+  },
+  {
+   "mode": "puzzle",
+   "file": "puzzle-101-150.json",
+   "first": 101,
+   "last": 150,
+   "count": 50,
+   "bytes": 13142,
+   "sha256": "b4f930f1aad76288993a58ada159609b6938c2f13a289b1697a227b7a60ce4bb"
+  },
+  {
+   "mode": "puzzle",
+   "file": "puzzle-151-200.json",
+   "first": 151,
+   "last": 200,
+   "count": 50,
+   "bytes": 12656,
+   "sha256": "83800d085812adbd74c7e3c2d7f0399ed399f697d27b1b24d8c0b53f3eab6614"
+  },
+  {
+   "mode": "rescue",
+   "file": "rescue-001-050.json",
+   "first": 1,
+   "last": 50,
+   "count": 50,
+   "bytes": 11295,
+   "sha256": "d9fc1dab233ce1212c4c3ce5ed0e6e801c59f6cee6e3c555db220e50b6cdeeaa"
+  },
+  {
+   "mode": "rescue",
+   "file": "rescue-051-100.json",
+   "first": 51,
+   "last": 100,
+   "count": 50,
+   "bytes": 14022,
+   "sha256": "4b7a9c1640fed8634d4de19e29de1980fc6993a26f279580228eb49c73d702ca"
+  }
+ ],
+ "totals": {
+  "puzzle": 200,
+  "rescue": 100
+ }
+}

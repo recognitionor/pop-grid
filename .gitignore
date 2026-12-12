@@ -5,3 +5,6 @@ node_modules/
 *.o
 verify/lvcheck
 verify/lvpool
+Shots/
+__pycache__/
+*.pyc

@@ -1,0 +1,128 @@
+// 명령줄(batchmode)에서 쓰는 도구:
+//   -executeMethod PopGrid.EditorTools.Tools.BuildScene   장면·재질 생성, 빌드 설정(세로 화면, WebGL)
+//   -executeMethod PopGrid.EditorTools.Tools.Shots        연출을 시간대별로 찍어 ../Shots/*.png 저장 (화면 확인용)
+//   -executeMethod PopGrid.EditorTools.Tools.BuildWebGL   ../Builds/WebGL 로 빌드 (폰 브라우저 확인용)
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PopGrid.EditorTools
+{
+    public static class Tools
+    {
+        const string Root = "Assets/PopGrid", ScenePath = Root + "/Scenes/Drops.unity";
+
+        static Material Mat(string name, string shader)
+        {
+            Directory.CreateDirectory(Root + "/Materials");
+            var path = $"{Root}/Materials/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!m) { m = new Material(Shader.Find(shader)); AssetDatabase.CreateAsset(m, path); }
+            else m.shader = Shader.Find(shader);
+            return m;
+        }
+
+        [MenuItem("PopGrid/Build Scene")]
+        public static void BuildScene()
+        {
+            var drop = Mat("Droplet", "PopGrid/Droplet");
+            var glass = Mat("Glass", "PopGrid/Glass");
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+            var cam = camGo.AddComponent<Camera>();
+            cam.orthographic = true; cam.orthographicSize = 5; cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(.06f, .07f, .11f); cam.transform.position = new Vector3(0, 0, -10);
+            var boardGo = new GameObject("Board");
+            var view = boardGo.AddComponent<BoardView>(); view.dropMaterial = drop;
+            var ctl = new GameObject("Game").AddComponent<GameController>();
+            ctl.view = view; ctl.glassMaterial = glass;
+            Directory.CreateDirectory(Root + "/Scenes");
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+
+            PlayerSettings.companyName = "PopGrid"; PlayerSettings.productName = "Pop Grid Drops";
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;  // 정적 호스팅에서 헤더 설정 없이 동작
+            PlayerSettings.WebGL.decompressionFallback = false;
+            PlayerSettings.WebGL.dataCaching = true;
+            PlayerSettings.WebGL.template = "PROJECT:Fullscreen";   // 폰 화면을 꽉 채우는 템플릿 (Assets/WebGLTemplates/Fullscreen)
+            PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.WebGL, ManagedStrippingLevel.Low);
+            // 셰이더가 빌드에서 빠지지 않게 (재질이 장면에서 참조되지만 확실히)
+            AssetDatabase.SaveAssets();
+            Debug.Log("[PopGrid] scene built: " + ScenePath);
+        }
+
+        /// <summary>연출 스냅샷: 4×4 판에서 칸 하나를 누르고 시간대별로 찍음.</summary>
+        [MenuItem("PopGrid/Shots")]
+        public static void Shots()
+        {
+            EditorSceneManager.OpenScene(ScenePath);
+            var view = Object.FindFirstObjectByType<BoardView>();
+            var ctl = Object.FindFirstObjectByType<GameController>();
+            var cam = Camera.main;
+            var outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Shots"));
+            Directory.CreateDirectory(outDir);
+            int W = 540, H = 1170;
+            var rt = new RenderTexture(W, H, 24); cam.targetTexture = rt;
+            cam.orthographic = true;
+
+            // 배경
+            var bg = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.DestroyImmediate(bg.GetComponent<Collider>());
+            bg.GetComponent<MeshRenderer>().sharedMaterial = ctl.glassMaterial; bg.transform.position = new Vector3(0, 0, 10);
+
+            void Setup(Board b, int[] T)
+            {
+                view.Bind(b, T);
+                float aspect = (float)W / H;
+                cam.orthographicSize = Mathf.Max((b.N + 1f) / aspect * .5f, b.N * .5f + 2.2f);
+                view.transform.position = new Vector3(0, cam.orthographicSize * .08f, 0);
+                float h = cam.orthographicSize * 2; bg.transform.localScale = new Vector3(h * aspect, h, 1);
+                ctl.glassMaterial.SetFloat("_Aspect", aspect);
+            }
+            void Snap(string name, float t)
+            {
+                ctl.glassMaterial.SetFloat("_T", t);
+                view.Evaluate(t); cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
+                File.WriteAllBytes(Path.Combine(outDir, name + ".png"), tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+            }
+
+            // 1) 값 0~3, 얼음, 벽이 모두 보이는 판 + 탭 연출 시간대
+            var b1 = new Board(4, new[] { 0, 1, 2, 3, 1, 2, 3, 0, 2, 3, 0, 1, 3, 0, 1, 2 }, new[] { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, new[] { 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 });
+            Setup(b1, null);
+            Snap("00_states", 1f);
+            var ch = b1.Tap(5);
+            view.Play(ch, 2f);
+            foreach (var t in new[] { 0.00f, 0.06f, 0.12f, 0.20f, 0.28f, 0.36f, 0.48f, 0.70f, 1.00f })
+                Snap($"01_tap_{(int)(t * 1000):D4}ms", 2f + t);
+            // 2) 미리보기(누르고 있는 상태) + 숫자 보기
+            var b2 = new Board(4, new[] { 2, 3, 1, 0, 3, 3, 2, 1, 1, 2, 0, 0, 0, 1, 0, 3 }, null, null);
+            Setup(b2, null); view.SetPreview(5); view.showNumbers = true; Snap("02_preview_numbers", 3f);
+            view.SetPreview(-1); view.showNumbers = false;
+            // 3) 구출: ★ 표시
+            var b3 = new Board(4, new[] { 2, 3, 3, 1, 1, 2, 3, 0, 0, 2, 1, 2, 3, 0, 1, 1 }, null, null);
+            Setup(b3, new[] { 1, 2, 6 }); Snap("03_rescue", 4f);
+            // 4) 5×5 + 대전 땅 색
+            var b4 = new Board(5); for (int i = 0; i < 25; i++) { b4.V[i] = (i * 7) % 4; b4.Own[i] = i % 3; }
+            Setup(b4, null); Snap("04_5x5_owners", 5f);
+
+            cam.targetTexture = null; RenderTexture.active = null;
+            Debug.Log("[PopGrid] shots saved to " + outDir);
+        }
+
+        public static void BuildWebGL()
+        {
+            var outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "WebGL"));
+            var opts = new BuildPlayerOptions { scenes = new[] { ScenePath }, locationPathName = outDir, target = BuildTarget.WebGL, options = BuildOptions.None };
+            var r = BuildPipeline.BuildPlayer(opts);
+            Debug.Log($"[PopGrid] WebGL build: {r.summary.result} {r.summary.totalSize / 1024 / 1024}MB {r.summary.totalTime}");
+            if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+    }
+}

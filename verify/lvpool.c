@@ -47,7 +47,7 @@ static int greedyRun(const Bd *b, St s, int limit) {
 }
 static void emit(const Bd *b, const St *s, uint32_t ice0, const char *mode, int nIce) {
   ttClear(); NODES = 0;
-  int maxPar = b->N == 5 ? 6 : 8, extra = (b->N == 5 ? 2 : 3);
+  int maxPar = b->N == 5 ? 6 : (D4 && b->N == 4 && b->wall == 0) ? 10 : 8, extra = (b->N == 5 ? 2 : 3);
   Sol r = analyze(b, s, maxPar, extra);
   if (r.par < 1 || TTfull) return;
   int sol[16]; onePath(b, s, r.par, sol);
@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
   if (argc < 9) { fprintf(stderr, "usage\n"); return 1; }
   const char *mode = argv[1]; int N = atoi(argv[2]), nW = atoi(argv[3]), nX = atoi(argv[4]);
   int pmin = atoi(argv[5]), pmax = atoi(argv[6]), count = atoi(argv[7]); rs ^= (unsigned long long)atoi(argv[8]) * 0x9E3779B97F4A7C15ULL; xr(); xr();
-  ttInit(N == 5 ? 25 : 24);
+  ttInit(N == 5 ? 25 : 24); d4Load();
   int nc = N * N, out = 0, tries = 0;
   while (out < count && tries < count * 400) {
     tries++;
@@ -86,7 +86,10 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "pz") || !strcmp(mode, "pzi")) {
       // 낮은 par는 역생성, 4x4 높은 par는 무작위 판도 섞음
       int k = pmin + rnd(pmax - pmin + 1);
-      if (N == 4 && nW == 0 && k >= 7 && rnd(2)) { s = (St){0, 0}; for (int c = 0; c < nc; c++) s.v |= (uint64_t)rnd(4) << (2 * c); }
+      if (N == 4 && nW == 0 && D4 && nX == 0) { // 표가 있으면: 무작위 판 중 최소 수가 범위 안인 것 (치우침 없는 표본)
+        do { s = (St){0, 0}; for (int c = 0; c < nc; c++) s.v |= (uint64_t)rnd(4) << (2 * c); } while (d4(s.v) < pmin || d4(s.v) > pmax);
+      }
+      else if (N == 4 && nW == 0 && k >= 7 && rnd(2)) { s = (St){0, 0}; for (int c = 0; c < nc; c++) s.v |= (uint64_t)rnd(4) << (2 * c); }
       else if (!revGen(&b, &s, k)) continue;
       // 얼음: 값 0인 칸에만 (값 있는 칸의 얼음은 규칙상 아무 의미 없음)
       int z[25], nz = 0; for (int c = 0; c < nc; c++) if (!(wall >> c & 1) && !gv(s.v, c)) z[nz++] = c;

@@ -48,9 +48,22 @@ static inline int goalTapS(const Bd *b, const St *s, int i) {
   for (int k = 0; k < b->tn[i]; k++) { int t = b->tcell[i][k]; if (gv(s->v, t) + b->tadd[i][k] > 3) p |= 1u << t; }
   return p == b->Tmask;
 }
+// 4x4 최소 수 표 (dist4.c 출력, 칸당 4비트). 환경변수 DIST4=경로 로 켜짐. 벽 없는 4x4에서만 사용.
+#include <sys/mman.h>
+#include <fcntl.h>
+#include <unistd.h>
+static const uint8_t *D4;
+static void d4Load(void) {
+  const char *p = getenv("DIST4"); if (!p) return;
+  int fd = open(p, O_RDONLY); if (fd < 0) { fprintf(stderr, "DIST4 열기 실패\n"); return; }
+  D4 = mmap(0, 1ULL << 31, PROT_READ, MAP_SHARED, fd, 0); if (D4 == MAP_FAILED) D4 = 0;
+}
+static inline int d4(uint64_t v) { uint32_t s = (uint32_t)v; uint8_t b = D4[s >> 1]; return (s & 1) ? b >> 4 : b & 15; }
 // 하한: 더러운 칸(값>0 또는 얼음) 중 서로 체비셰프 거리 3 이상인 칸들의 묶음(한 탭으로 둘을 못 건드림)
 static int lowerBound(const Bd *b, const St *s) {
   if (b->mode == 1) return 1;
+  // 벽 없는 4x4: 값만 본 정확한 최소 수 (얼음은 터뜨릴 일만 늘리므로 여전히 하한)
+  if (D4 && b->N == 4 && b->wall == 0) { int d = d4(s->v); return (s->ice && d < 1) ? 1 : d; }
   int pk[25], np = 0, dirty = 0;
   for (int c = 0; c < b->nc; c++) {
     if (!(gv(s->v, c) || (s->ice >> c & 1))) continue;
