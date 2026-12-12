@@ -132,13 +132,13 @@ button{font:inherit;color:inherit}
         <button class="btn" id="pz-undo">되돌리기</button>
         <button class="btn" id="pz-reset">처음부터</button>
         <button class="btn" id="pz-hint">힌트</button>
-        <button class="btn" id="pz-new">같은 난이도 새 문제</button>
+        <select class="btn" id="pz-sel" aria-label="스테이지 고르기"></select>
         <button class="btn go" id="pz-next" hidden>다음 스테이지 →</button>
       </div>
       <ul class="tips">
         <li>숫자가 있는 칸을 직접 누르면 그 칸은 무조건 터져요. 핵심은 <b>주변에 뭐가 튀느냐</b>.</li>
         <li>빈칸을 누르면 3이 돼요. 일부러 채워 두는 수도 있어요.</li>
-        <li id="pz-legend">스테이지 4부터 벽(빗금, 값을 받지 않음), 6부터 얼음(파란 테, 두 번 터져야 사라짐)이 나와요.</li>
+        <li id="pz-legend">벽(빗금): 값을 받지 않고 누를 수 없어요. 얼음(파란 테): 0이어도 한 번은 터뜨려야 사라져요.</li>
       </ul>
     </div>
   </div>
@@ -150,7 +150,7 @@ button{font:inherit;color:inherit}
     <div class="board" id="rs-b"></div>
     <div class="side">
       <h2 id="rs-t">구출 1</h2>
-      <p>흰 테두리 <b>★ 두 칸만</b> 한 번의 탭으로 <b>동시에</b> 터뜨리면 구출 성공. 다른 칸이 같이 터지면 인정되지 않아요. 판은 다 비울 필요 없어요.</p>
+      <p id="rs-desc">흰 테두리 <b>★ 칸들만</b> 한 번의 탭으로 <b>모두 동시에</b> 터뜨리면 구출 성공. 다른 칸이 같이 터지면 인정되지 않아요. 판은 다 비울 필요 없어요.</p>
       <p style="font-size:14px">횟수 제한은 없어요. 최소 수로 구출하면 별 3개, 실제로 가능한 두 번째로 짧은 해법 이내면 2개, 그보다 길면 1개.</p>
       <div class="stats">
         <div class="stat"><small>사용한 수</small><b id="rs-used">0</b></div>
@@ -163,13 +163,13 @@ button{font:inherit;color:inherit}
         <button class="btn" id="rs-undo">되돌리기</button>
         <button class="btn" id="rs-reset">처음부터</button>
         <button class="btn" id="rs-hint">힌트</button>
-        <button class="btn" id="rs-new">같은 난이도 새 문제</button>
+        <select class="btn" id="rs-sel" aria-label="구출 스테이지 고르기"></select>
         <button class="btn go" id="rs-next" hidden>다음 구출 →</button>
       </div>
       <ul class="tips">
-        <li>★ 두 칸은 터지기 직전까지 올리고, 그 주변 칸은 터지지 않게 낮춰 두는 게 핵심이에요.</li>
-        <li>칸에 마우스를 올리면 터질 칸이 점선으로 보여요. ★ 두 칸에만 점선이 생기는 자리를 찾으세요.</li>
-        <li>구출 2부터는 최소 3수 이상인 판만 나와요. 구출 5는 ★ 두 칸이 한 칸 떨어져 있어서 조준이 까다롭고, 7부터 벽이 나와요.</li>
+        <li>★ 칸들은 터지기 직전까지 올리고, 그 주변 칸은 터지지 않게 낮춰 두는 게 핵심이에요.</li>
+        <li>칸에 마우스를 올리면 터질 칸이 점선으로 보여요. ★ 칸들에만 점선이 생기는 자리를 찾으세요.</li>
+        
       </ul>
     </div>
   </div>
@@ -202,7 +202,7 @@ button{font:inherit;color:inherit}
     </div>
   </div>
 </section>
-<p class="foot">판은 매번 새로 만들어져요. 판 비우기 문제는 정답이 있게 거꾸로 만든 뒤 컴퓨터가 최소 해법을 찾아서 내요.</p>
+<p class="foot">판 비우기·구출 스테이지는 컴퓨터로 최소 수와 난이도를 전부 계산해 고른 고정 판이에요. <button class="btn" id="log-copy" style="min-height:36px;padding:4px 12px;font-size:14px">플레이 기록 복사</button> <span id="log-n"></span></p>
 </main>
 
 <script id="engine">
@@ -286,7 +286,8 @@ function genComb(N,k,w,ice){let best=null;
       if(matters)return c;if(!best)best=c;}}
   return best;}
 // ★ 구출: 한 번의 탭으로 ★ 두 칸 T'만' 터뜨리기 (다른 칸이 같이 터지면 인정 안 됨, 판은 안 비워도 됨)
-function goalTap(s,i,T){if(s.wall[i])return false;let c=0;for(const[t,a]of targets(s.N,i)){if(s.wall[t])continue;if(s.v[t]+a>3){if(t!==T[0]&&t!==T[1])return false;c++;}}return c===2;}
+// ★ 구출 성공 탭: 이 탭으로 터지는 칸이 ★ 칸들(T, 개수 자유)과 정확히 같아야 함
+function goalTap(s,i,T){if(s.wall[i])return false;let c=0;for(const[t,a]of targets(s.N,i)){if(s.wall[t])continue;if(s.v[t]+a>3){if(!T.includes(t))return false;c++;}}return c===T.length;}
 function dfsM(s,d,T,path){for(let i=0;i<s.v.length;i++)if(goalTap(s,i,T)){path.push(i);return true;}
   if(d<=1)return false;for(let i=0;i<s.v.length;i++){if(s.wall[i])continue;const c=clone(s);tap(c,i);path.push(i);if(dfsM(c,d-1,T,path))return true;path.pop();}return false;}
 function solveM(s,T,maxD){for(let d=1;d<=maxD;d++){const p=[];if(dfsM(s,d,T,p))return p;}return null;}
@@ -308,6 +309,7 @@ function genMission(N,minK,maxK,o={}){let best=null;
 window.E={targets,mk,clone,tap,cleared,solve,genPuzzle,rand,nextLen,bothIn,solveC,nextLenC,exactC,genComb,goalTap,solveM,nextLenM,genMission};
 }
 </script>
+<script id="levels">const LEVELS=/*LEVELS*/{"puzzle":[{"id":"P01","N":3,"v":[0,0,0,3,2,3,3,3,3],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":1,"next":-1,"sol":[7]},{"id":"P02","N":3,"v":[0,3,3,3,1,1,3,1,3],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":2,"next":3,"sol":[2,7]},{"id":"P03","N":3,"v":[0,3,2,3,0,0,3,0,0],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":2,"next":3,"sol":[5,7]},{"id":"P04","N":3,"v":[0,3,3,2,1,1,2,0,1],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":3,"next":5,"sol":[2,6,8]},{"id":"P05","N":3,"v":[3,1,2,1,0,1,3,1,2],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":3,"next":4,"sol":[0,2,7]},{"id":"P06","N":3,"v":[3,1,1,0,0,1,3,1,1],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":4,"next":5,"sol":[0,2,6,8]},{"id":"P07","N":3,"v":[0,0,3,0,3,0,0,0,1],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":4,"next":5,"sol":[2,3,8,3]},{"id":"P08","N":3,"v":[2,1,1,3,0,3,2,0,1],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":5,"next":6,"sol":[0,0,1,5,7]},{"id":"P09","N":3,"v":[1,0,2,0,3,1,0,0,2],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":4,"next":5,"sol":[0,2,7,6]},{"id":"P10","N":3,"v":[0,3,3,2,0,0,3,3,3],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"par":5,"next":6,"sol":[0,1,0,2,4]},{"id":"P11","N":4,"v":[0,0,3,0,0,0,2,0,2,1,2,0,3,3,3,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":3,"next":5,"sol":[0,1,9],"intro":"판이 4×4로 넓어졌어요."},{"id":"P12","N":4,"v":[2,2,0,0,2,3,0,0,3,1,1,3,2,0,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":3,"next":-1,"sol":[0,13,14]},{"id":"P13","N":4,"v":[3,2,2,2,2,1,1,1,2,0,0,1,3,3,0,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":4,"next":6,"sol":[5,7,13,15]},{"id":"P14","N":4,"v":[3,3,2,2,1,1,2,1,1,0,0,2,2,0,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":4,"next":6,"sol":[3,4,10,13]},{"id":"P15","N":4,"v":[3,2,2,3,2,1,0,3,3,1,1,1,0,3,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":3,"next":5,"sol":[5,7,14]},{"id":"P16","N":4,"v":[3,3,1,2,1,0,0,1,3,2,0,3,0,0,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":5,"next":7,"sol":[3,5,8,11,13]},{"id":"P17","N":4,"v":[0,1,3,0,1,3,1,3,2,2,1,1,3,3,2,1],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":5,"next":7,"sol":[0,5,14,10,13]},{"id":"P18","N":4,"v":[0,2,0,0,0,3,3,0,0,0,1,0,0,3,2,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":5,"next":7,"sol":[4,9,0,8,13]},{"id":"P19","N":4,"v":[0,2,0,1,3,2,0,1,0,1,1,0,1,0,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":5,"next":8,"sol":[2,7,8,13,15]},{"id":"P20","N":4,"v":[0,0,2,3,0,3,0,2,0,1,0,0,0,3,0,1],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":5,"next":6,"sol":[4,2,4,10,15]},{"id":"P21","N":4,"v":[0,0,3,3,3,2,1,2,2,0,0,2,0,1,2,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,1],"par":3,"next":5,"sol":[8,6,14],"intro":"빗금 칸은 벽이에요. 값을 받지 않고 누를 수도 없어요."},{"id":"P22","N":4,"v":[3,3,2,2,0,2,1,1,3,1,0,2,2,0,0,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0],"par":4,"next":5,"sol":[0,3,10,13]},{"id":"P23","N":4,"v":[0,3,2,3,1,0,0,3,2,1,0,0,3,0,1,1],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[1,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0],"par":4,"next":5,"sol":[5,7,15,9]},{"id":"P24","N":4,"v":[3,2,1,3,2,0,0,0,0,1,1,0,3,1,0,1],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0],"par":5,"next":7,"sol":[1,3,10,9,11]},{"id":"P25","N":4,"v":[0,0,0,0,1,0,1,1,2,3,2,0,0,0,2,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0],"par":4,"next":7,"sol":[1,4,7,15]},{"id":"P26","N":4,"v":[3,2,1,3,3,0,1,3,3,2,0,0,0,0,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,1,0,0,0,0,0,1,0,0,1,0],"par":6,"next":7,"sol":[1,0,4,6,15,15]},{"id":"P27","N":4,"v":[0,0,3,0,1,1,0,1,1,0,2,3,3,0,2,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,1,0,0,1,0,0,0,0,0,0,1,0,0],"par":6,"next":7,"sol":[0,2,2,5,12,10]},{"id":"P28","N":4,"v":[1,1,1,1,0,1,1,0,0,3,1,2,0,0,2,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,1,1,0,0,0,0,1,0,0],"par":6,"next":7,"sol":[0,1,2,1,3,10]},{"id":"P29","N":4,"v":[2,0,3,3,1,0,1,0,1,0,0,1,2,1,2,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],"par":5,"next":8,"sol":[0,9,11,2,12]},{"id":"P30","N":4,"v":[3,3,2,0,1,3,0,1,3,0,2,0,0,2,3,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[1,10,9,8,13,11]},{"id":"P31","N":4,"v":[3,1,0,3,2,0,1,3,2,1,0,1,3,1,3,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":5,"next":6,"sol":[1,3,15,14,9],"intro":"파란 테 칸은 얼음이에요. 값이 0이어도 한 번은 터뜨려야 사라져요."},{"id":"P32","N":4,"v":[3,1,2,0,3,3,1,1,2,2,2,3,2,0,1,3],"ice":[0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":5,"next":6,"sol":[1,3,3,12,14]},{"id":"P33","N":4,"v":[0,0,0,0,0,0,0,0,3,2,2,2,2,3,1,3],"ice":[0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[0,0,0,0,13,15]},{"id":"P34","N":4,"v":[3,1,3,3,3,1,2,3,3,3,0,0,0,0,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,1,0,0,1,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[2,4,10,10,10,10]},{"id":"P35","N":4,"v":[0,3,2,3,0,3,3,3,3,3,0,0,2,2,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[2,3,3,11,13,11]},{"id":"P36","N":4,"v":[3,2,3,0,3,2,3,0,3,3,2,3,0,0,2,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[0,1,4,8,14,8]},{"id":"P37","N":4,"v":[2,2,0,0,3,3,3,2,0,0,3,2,0,0,3,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[0,8,8,8,8,11]},{"id":"P38","N":4,"v":[1,3,2,1,2,3,3,3,0,0,0,0,0,0,0,0],"ice":[0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":8,"sol":[0,3,5,5,5,5]},{"id":"P39","N":4,"v":[1,3,2,3,2,3,3,2,0,0,0,0,0,0,0,0],"ice":[0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[0,3,4,4,4,4]},{"id":"P40","N":4,"v":[3,1,3,3,1,0,0,2,3,1,2,3,0,3,3,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[2,9,4,11,13,13]},{"id":"P41","N":4,"v":[3,2,0,0,3,3,0,0,3,3,0,0,2,1,3,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],"wall":[0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0],"par":4,"next":6,"sol":[0,13,15,15],"intro":"벽과 얼음이 함께 나와요."},{"id":"P42","N":4,"v":[0,0,0,0,3,2,2,0,2,1,0,2,3,2,2,3],"ice":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0],"par":4,"next":6,"sol":[4,4,9,11]},{"id":"P43","N":4,"v":[0,0,2,3,0,0,2,0,0,0,3,3,0,0,3,2],"ice":[0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[0,0,0,0,3,11]},{"id":"P44","N":4,"v":[0,0,0,1,0,0,2,0,0,0,3,1,0,0,3,3],"ice":[0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],"wall":[0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[3,4,4,4,4,11]},{"id":"P45","N":4,"v":[3,2,0,0,2,3,0,0,0,3,0,3,3,2,1,3],"ice":[0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0],"par":7,"next":8,"sol":[0,0,0,2,11,2,13]},{"id":"P46","N":4,"v":[0,0,0,0,3,3,0,0,0,1,3,0,0,0,2,0],"ice":[0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0],"wall":[0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[7,7,7,7,8,13]},{"id":"P47","N":4,"v":[0,2,0,0,3,1,0,0,3,0,3,0,3,1,2,3],"ice":[1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0],"par":6,"next":7,"sol":[4,1,1,4,12,14]},{"id":"P48","N":4,"v":[0,3,3,0,3,2,0,1,2,1,0,3,3,2,2,3],"ice":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0],"par":7,"next":8,"sol":[1,1,1,1,2,9,11]},{"id":"P49","N":4,"v":[2,0,2,3,3,2,2,3,3,0,3,0,3,3,3,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0],"par":7,"next":8,"sol":[0,2,7,7,7,7,13]},{"id":"P50","N":4,"v":[0,2,2,3,1,0,0,2,0,0,2,2,0,3,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],"wall":[1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[1,1,5,15,10,7]},{"id":"P51","N":5,"v":[3,3,0,0,0,1,0,3,3,3,3,3,3,1,1,0,0,0,0,0,0,0,0,3,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],"par":3,"next":5,"sol":[5,19,13],"intro":"가장 큰 5×5 판이에요."},{"id":"P52","N":5,"v":[3,0,3,3,3,2,3,2,1,2,0,0,3,3,0,3,0,0,3,3,3,3,3,1,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1,1,0,0,0,0,0,0,0],"par":4,"next":6,"sol":[0,8,20,23]},{"id":"P53","N":5,"v":[0,0,3,0,1,0,0,0,1,0,3,0,0,0,0,3,1,2,2,3,3,1,3,0,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,1,0,0,0,1,0,1,1,0,0,0,0,0,0,0,0,0,0],"par":5,"next":7,"sol":[3,9,15,22,24]},{"id":"P54","N":5,"v":[3,2,0,0,0,2,0,2,2,0,1,0,2,1,2,0,1,1,1,3,1,0,3,2,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,1,0,0,0,1,0,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":5,"next":7,"sol":[1,10,13,20,22]},{"id":"P55","N":5,"v":[3,1,1,3,3,0,2,1,1,2,0,0,3,2,1,3,0,0,3,1,3,0,0,3,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,1],"par":4,"next":6,"sol":[1,19,8,20]},{"id":"P56","N":5,"v":[0,0,0,2,3,3,0,3,3,0,0,0,1,3,3,3,1,0,0,2,0,2,0,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,1,0,0,0,0,1,0,0,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],"par":6,"next":7,"sol":[0,4,5,11,18,22]},{"id":"P57","N":5,"v":[0,2,2,1,1,0,3,2,0,1,0,2,3,0,3,1,3,1,0,0,2,0,0,1,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,1,0,1,0,0,1,0,0,0,0,0,1,0,0,0,0,0],"par":6,"next":7,"sol":[2,4,14,22,15,17]},{"id":"P58","N":5,"v":[0,3,2,1,3,0,1,1,0,2,2,1,3,0,3,2,1,2,1,3,0,3,0,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],"par":5,"next":-1,"sol":[8,7,23,17,10]},{"id":"P59","N":5,"v":[2,0,0,0,2,2,1,1,0,2,0,2,2,1,0,1,2,3,1,2,3,3,2,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,1,1,1,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"par":6,"next":-1,"sol":[0,7,9,15,23,19]},{"id":"P60","N":5,"v":[3,3,3,0,0,2,1,3,3,2,3,0,0,0,0,0,0,3,1,0,0,0,0,2,3],"ice":[0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0,0,0,1,0,0],"par":6,"next":7,"sol":[5,2,7,14,7,18]}],"rescue":[{"id":"R01","N":3,"v":[3,2,3,1,3,0,0,1,0],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[3],"par":2,"next":3,"sol":[0,0]},{"id":"R02","N":3,"v":[3,2,3,3,1,0,3,1,2],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[4],"par":2,"next":3,"sol":[1,0]},{"id":"R03","N":3,"v":[3,3,3,3,2,1,1,3,2],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[2,5],"par":3,"next":4,"sol":[0,7,2],"intro":"★ 2칸을 한 번에 터뜨려야 해요."},{"id":"R04","N":3,"v":[2,3,3,3,3,3,2,3,0],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[4,6],"par":3,"next":4,"sol":[0,4,7]},{"id":"R05","N":3,"v":[3,3,3,1,1,2,0,3,1],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[4,0],"par":2,"next":3,"sol":[2,1]},{"id":"R06","N":3,"v":[3,1,3,1,2,2,0,3,0],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[0,7],"par":3,"next":4,"sol":[0,0,3]},{"id":"R07","N":3,"v":[2,1,3,3,2,3,3,1,0],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[6,0],"par":4,"next":5,"sol":[0,3,6,3]},{"id":"R08","N":3,"v":[2,3,3,1,2,2,1,2,1],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[2,8],"par":4,"next":5,"sol":[1,3,5,5]},{"id":"R09","N":3,"v":[3,2,3,1,1,0,2,2,1],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[2,8],"par":3,"next":4,"sol":[0,7,4]},{"id":"R10","N":3,"v":[3,2,3,3,1,1,2,0,3],"ice":[0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0],"T":[3,2],"par":4,"next":5,"sol":[0,6,7,1]},{"id":"R11","N":4,"v":[2,2,3,3,1,2,1,1,0,2,0,2,3,3,0,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[8,10],"par":2,"next":3,"sol":[9,9],"intro":"판이 4×4로 넓어졌어요."},{"id":"R12","N":4,"v":[3,2,3,3,1,0,3,0,3,0,2,0,2,0,1,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[14,13],"par":3,"next":4,"sol":[5,13,13]},{"id":"R13","N":4,"v":[2,2,3,3,2,0,3,2,2,2,2,2,2,0,2,1],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[6,14],"par":4,"next":5,"sol":[0,5,7,10]},{"id":"R14","N":4,"v":[3,1,3,1,1,3,1,2,3,1,3,2,1,0,3,1],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[4,13],"par":4,"next":5,"sol":[0,10,12,8]},{"id":"R15","N":4,"v":[3,0,3,3,3,1,3,0,0,2,3,2,3,0,1,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[8,9],"par":3,"next":4,"sol":[0,12,8]},{"id":"R16","N":4,"v":[2,2,3,3,3,3,2,2,1,2,2,3,1,2,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[15,7,14],"par":4,"next":5,"sol":[3,6,13,11],"intro":"이제 ★가 3칸이에요."},{"id":"R17","N":4,"v":[2,2,3,1,2,3,2,0,0,3,3,1,3,3,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[9,10,1],"par":5,"next":6,"sol":[0,0,1,1,5]},{"id":"R18","N":4,"v":[3,1,3,3,2,3,2,2,1,3,3,3,2,3,2,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[6,7,14],"par":4,"next":5,"sol":[2,2,11,11]},{"id":"R19","N":4,"v":[2,3,3,1,1,2,2,3,2,1,2,1,2,1,3,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[10,13,5],"par":4,"next":5,"sol":[4,6,10,9]},{"id":"R20","N":4,"v":[2,0,3,1,1,1,0,2,2,1,0,2,3,2,1,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[6,7,14],"par":4,"next":5,"sol":[9,13,10,10]},{"id":"R21","N":4,"v":[2,1,3,3,3,0,0,3,0,2,3,0,1,3,2,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0],"T":[14,11,10],"par":3,"next":4,"sol":[7,9,10],"intro":"벽이 나와요. 벽은 값을 받지 않아요."},{"id":"R22","N":4,"v":[2,3,3,1,0,2,2,2,1,1,2,1,1,2,2,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0],"T":[6,3,1],"par":4,"next":5,"sol":[1,3,2,2]},{"id":"R23","N":4,"v":[3,2,3,3,3,0,2,0,2,0,3,3,2,2,3,1],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0],"T":[15,7,10],"par":3,"next":4,"sol":[7,14,10]},{"id":"R24","N":4,"v":[2,3,3,1,3,1,3,2,0,3,0,1,3,2,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],"T":[14,12,9],"par":4,"next":5,"sol":[9,13,14,13]},{"id":"R25","N":4,"v":[3,3,3,1,3,0,0,0,1,2,1,3,1,1,2,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,0],"T":[10,14,11],"par":4,"next":5,"sol":[6,10,14,10]},{"id":"R26","N":4,"v":[2,2,3,3,0,3,1,3,2,3,2,0,1,3,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0],"T":[8,5,4,12],"par":4,"next":5,"sol":[0,8,4,8],"intro":"★ 4칸! 한 탭 범위(3×3) 안에 다 모여 있어요."},{"id":"R27","N":4,"v":[3,3,3,3,0,3,3,3,1,0,0,0,1,1,3,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,1,0,0,0,0,0,0,1,0,0,0,0,0,0],"T":[7,5,11,1],"par":5,"next":6,"sol":[3,7,11,11,6]},{"id":"R28","N":4,"v":[2,0,3,1,2,2,3,0,0,1,0,2,2,2,0,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0],"T":[13,5,6,12],"par":6,"next":7,"sol":[0,1,6,12,12,9]},{"id":"R29","N":4,"v":[3,2,3,1,0,0,1,2,0,2,1,2,3,2,0,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0],"T":[9,2,0,10],"par":5,"next":6,"sol":[1,0,2,11,5]},{"id":"R30","N":4,"v":[2,3,3,3,2,2,0,3,0,2,3,0,1,0,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0],"T":[2,4,9,8],"par":5,"next":6,"sol":[3,2,9,13,5]},{"id":"R31","N":5,"v":[3,0,3,1,0,2,0,1,1,2,0,3,3,0,1,1,0,2,3,1,3,1,3,3,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[21,20,15],"par":3,"next":4,"sol":[5,22,15],"intro":"가장 큰 5×5 판이에요. 이제 ★가 3칸이에요."},{"id":"R32","N":5,"v":[2,1,3,1,2,1,3,0,2,1,1,0,3,0,2,0,1,0,2,0,0,0,1,0,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0],"T":[13,7,17],"par":4,"next":5,"sol":[1,1,18,12]},{"id":"R33","N":5,"v":[2,3,3,1,1,2,1,3,0,1,0,2,0,1,1,3,3,3,0,0,3,3,0,1,1],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[6,0,1],"par":3,"next":4,"sol":[3,12,1]},{"id":"R34","N":5,"v":[2,3,3,1,3,0,0,3,2,2,1,0,3,0,2,2,1,1,1,0,0,1,2,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,1,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"T":[8,7,11,2],"par":4,"next":5,"sol":[0,10,17,7],"intro":"★ 4칸! 한 탭 범위(3×3) 안에 다 모여 있어요."},{"id":"R35","N":5,"v":[3,3,3,3,1,3,3,2,1,2,0,0,2,0,3,1,3,0,0,2,1,1,3,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0],"T":[5,6,1],"par":4,"next":5,"sol":[0,2,5,6],"intro":"이제 ★가 3칸이에요."},{"id":"R36","N":5,"v":[2,1,3,1,2,2,0,0,1,2,2,0,2,3,2,3,3,2,1,1,0,1,0,1,3],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0],"T":[16,18,12,7],"par":5,"next":6,"sol":[1,11,10,17,12],"intro":"★ 4칸! 한 탭 범위(3×3) 안에 다 모여 있어요."},{"id":"R37","N":5,"v":[2,0,3,3,2,2,2,2,0,3,3,1,1,2,2,0,1,0,0,3,0,2,0,3,2],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],"T":[10,11,6,1],"par":4,"next":5,"sol":[7,0,13,6]},{"id":"R38","N":5,"v":[3,2,3,3,1,2,1,3,1,3,1,1,0,1,1,1,2,0,0,0,0,3,0,1,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0],"T":[14,7,19,9],"par":5,"next":6,"sol":[2,7,18,23,13]},{"id":"R39","N":5,"v":[2,2,3,3,0,0,2,0,3,2,3,2,0,1,2,2,3,1,1,3,3,0,2,3,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0],"T":[5,2,7,6],"par":4,"next":5,"sol":[3,7,6,6]},{"id":"R40","N":5,"v":[2,1,3,1,2,2,1,2,3,0,3,2,1,1,0,1,2,0,0,0,2,0,3,1,0],"ice":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"wall":[0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],"T":[9,8,19,14,18],"par":4,"next":5,"sol":[12,8,19,14],"intro":"보스 판: ★ 5칸."}]}/*END*/;</script>
 
 <script>
 {
@@ -344,19 +346,27 @@ function msg(id,t,k){const m=$(id);m.textContent=t;m.className='msg'+(k?' '+k:''
 const LV=[{c:[3,2,0,0]},{c:[3,3,0,0]},{c:[3,4,0,0]},{c:[4,3,2,0]},{c:[4,4,2,0]},{c:[4,4,1,1]},{c:[5,3,3,1]},{c:[5,4,3,1]}];
 const P={L:0,s:null,start:null,hist:[],par:0,done:false,failed:false,T:null,base:0};
 const isM=()=>!!P.T;
+// 고정 스테이지 데이터(LEVELS)는 엔진 바로 뒤 <script id="levels">에 있음 (design/levels.json에서 생성)
+function lvState(d){const s=mk(d.N);s.v=d.v.slice();s.ice=d.ice.slice();s.wall=d.wall.slice();return s;}
+const SAVE=(()=>{try{return JSON.parse(localStorage.getItem('pg-save')||'{}');}catch(e){return{};}})();
+function save(){try{localStorage.setItem('pg-save',JSON.stringify(SAVE));}catch(e){}}
+const LOG=(()=>{try{return JSON.parse(localStorage.getItem('pg-log')||'[]');}catch(e){return[];}})();
+function logPush(r){LOG.push(r);try{localStorage.setItem('pg-log',JSON.stringify(LOG));}catch(e){}$('log-n').textContent=`(${LOG.length}건)`;}
+function selFill(el,list,key){el.innerHTML=list.map((d,k)=>{const st=SAVE[d.id]||0;return `<option value="${k}">${key} ${k+1}${st?' '+'★'.repeat(st):''}</option>`;}).join('');}
+// 시도 기록: 스테이지를 열 때 시작, 클리어·이탈 때 기록
+function tryStart(X,d){X.t0=Date.now();X.taps=0;X.undos=0;X.resets=0;X.hints=0;X.id=d.id;}
+function tryEnd(X,result,stars){if(!X.id)return;logPush({id:X.id,result,stars:stars||0,taps:X.taps,undos:X.undos,resets:X.resets,hints:X.hints,sec:Math.round((Date.now()-X.t0)/1000),at:new Date().toISOString()});X.id=null;}
 function pzLoad(){
-  const lv=LV[P.L<LV.length?P.L:LV.length-3+(P.L-LV.length)%3];
-  msg('pz-msg','문제를 만드는 중…');$('pz-b').innerHTML='';$('pz-path').hidden=true;
-  setTimeout(()=>{
-    let g=null,nx=null;
-    if(lv.x){const [N,k,w,ice]=lv.x;g=genComb(N,k,w,!!ice);nx=nextLenC(g.s,g.T,g.par,4,250000);P.T=g.T;P.base=g.base;}
-    else{const [N,k,w,ice]=lv.c;for(let t=0;t<4;t++){const c=genPuzzle(N,k,w,!!ice);const n=nextLen(c.s,c.par,6,N>=5?150000:250000);if(!g||n){g=c;nx=n;}if(n)break;}P.T=null;}
-    P.s=g.s;P.start=clone(g.s);P.par=g.par;P.next=nx;P.hist=[];P.done=false;P.failed=false;P.sol=null;
-    $('pz-t').innerHTML='스테이지 '+(P.L+1)+(isM()?'<span class="mtag">★ 미션</span>':'');$('pz-next').hidden=true;
-    $('pz-desc').innerHTML=isM()?'판의 모든 숫자를 0으로 만드세요. 단, <b>판이 비는 마지막 탭에 ★ 두 칸이 같이 터져야</b> 해요. ★ 없이 판이 먼저 비면 실패예요.':'판의 모든 숫자를 0으로 만드세요.';
-    const twoNote=P.next&&P.next>P.par+1?` ${P.par+1}번짜리 해법은 아예 없어서, 별 2개는 ${P.next}번까지예요.`:'';
-    msg('pz-msg',isM()?(P.base<P.par?`★ 조건이 없으면 ${P.base}번이면 되지만, ★ 때문에 최소 ${P.par}번이 필요해요.`:`최소 ${P.par}번 만에 깰 수 있어요. 그냥 비우는 방법 중엔 마지막에 ★가 안 터지는 함정 경로도 있어요.`)+twoNote:`최소 ${P.par}번 만에 깰 수 있어요.${twoNote}`);pzUI();
-  },30);
+  if(P.id&&!P.done)tryEnd(P,'leave');
+  P.L=Math.max(0,Math.min(P.L,LEVELS.puzzle.length-1));
+  const d=LEVELS.puzzle[P.L];
+  P.s=lvState(d);P.start=clone(P.s);P.par=d.par;P.next=d.next>0?d.next:null;P.base_sol=d.sol;P.hist=[];P.done=false;P.failed=false;P.sol=null;P.T=null;
+  tryStart(P,d);
+  $('pz-t').textContent='스테이지 '+(P.L+1)+' / '+LEVELS.puzzle.length;$('pz-next').hidden=true;
+  $('pz-desc').textContent='판의 모든 숫자를 0으로 만드세요.'+(d.intro?' '+d.intro:'');
+  selFill($('pz-sel'),LEVELS.puzzle,'스테이지');$('pz-sel').value=P.L;
+  const twoNote=P.next&&P.next>P.par+1?` ${P.par+1}번짜리 해법은 아예 없어서, 별 2개는 ${P.next}번까지예요.`:'';
+  msg('pz-msg',`최소 ${P.par}번 만에 깰 수 있어요.${twoNote}`);pzUI();
 }
 const pzStars=u=>u<=P.par?3:P.next?(u<=P.next?2:1):2;
 const starTxt=n=>'★'.repeat(n)+'☆'.repeat(3-n);
@@ -366,11 +376,11 @@ const pzDraw=p=>draw($('pz-b'),P.s,{pop:p,hint:pzHint(),tgt:P.T||[]});
 function pzPath(){const el=$('pz-path');if(!P.sol){el.hidden=true;el.innerHTML='';return;}el.hidden=false;el.innerHTML=P.sol.map((c,k)=>`<li class="${k<P.si?'past':k===P.si?'now':''}">${k+1}. ${cellName(c)}</li>`).join('');}
 function pzUI(){pzDraw();pzUI2();pzPath();$('pz-par').textContent=`★★★ ${P.par}수`+(P.next?` · ★★ ${P.next}수까지`:' · 나머지 ★★');}
 function pzUI2(){$('pz-used').textContent=P.hist.length;$('pz-undo').disabled=!P.hist.length||P.done;$('pz-star').textContent=P.failed?'실패':starTxt(pzStars(P.done?P.hist.length:P.hist.length+1));}
-function pzWin(text){P.done=true;const u=P.hist.length,st=pzStars(u);
+function pzWin(text){P.done=true;const u=P.hist.length,st=pzStars(u);SAVE[LEVELS.puzzle[P.L].id]=Math.max(SAVE[LEVELS.puzzle[P.L].id]||0,st);save();tryEnd(P,'clear',st);selFill($('pz-sel'),LEVELS.puzzle,'스테이지');$('pz-sel').value=P.L;$('pz-next').hidden=P.L>=LEVELS.puzzle.length-1;
   $('pz-msg').innerHTML=`<span class="stars">${starTxt(st)}</span> ${u}번 만에 ${text}!${u<P.par?' 최소 해법보다 빨라요?!':''}`;$('pz-msg').className='msg win';$('pz-next').hidden=false;pzUI2();}
 bind($('pz-b'),()=>(P.done||P.failed)?null:P.s,i=>{
   let off=false;if(P.sol){if(i===P.sol[P.si])P.si++;else{P.sol=null;off=true;}}
-  P.hist.push(clone(P.s));const p=tap(P.s,i);
+  P.hist.push(clone(P.s));P.taps++;const p=tap(P.s,i);
   p.forEach((_,k)=>setTimeout(()=>beep(k*2),k*40));
   pzDraw(p);pzUI2();pzPath();
   if(cleared(P.s)){
@@ -383,33 +393,32 @@ bind($('pz-b'),()=>(P.done||P.failed)?null:P.s,i=>{
   let t=`터진 칸 ${p.length}개.`;
   msg('pz-msg',t+(P.hist.length>=P.par?' 최소 수를 넘었어요. 이제 깨면 최대 별 '+pzStars(P.hist.length+1)+'개.':''));
 });
-$('pz-undo').onclick=()=>{if(!P.hist.length)return;P.s=P.hist.pop();P.sol=null;P.failed=false;msg('pz-msg','한 수 되돌렸어요.');pzUI();};
-$('pz-reset').onclick=()=>{P.s=clone(P.start);P.hist=[];P.done=false;P.failed=false;P.sol=null;$('pz-next').hidden=true;msg('pz-msg',`처음부터. 최소 ${P.par}번 만에 깰 수 있어요.`);pzUI();};
-$('pz-new').onclick=pzLoad;
+$('pz-undo').onclick=()=>{if(!P.hist.length)return;P.undos++;P.s=P.hist.pop();P.sol=null;P.failed=false;msg('pz-msg','한 수 되돌렸어요.');pzUI();};
+$('pz-reset').onclick=()=>{P.resets++;P.s=clone(P.start);P.hist=[];P.done=false;P.failed=false;P.sol=null;$('pz-next').hidden=true;msg('pz-msg',`처음부터. 최소 ${P.par}번 만에 깰 수 있어요.`);pzUI();};
+$('pz-sel').onchange=e=>{P.L=+e.target.value;pzLoad();};
 $('pz-next').onclick=()=>{P.L++;pzLoad();};
 $('pz-hint').onclick=()=>{
-  if(P.done)return;if(P.failed){P.s=P.hist.pop();P.failed=false;}msg('pz-msg','찾는 중…');
+  if(P.done)return;if(P.failed){P.s=P.hist.pop();P.failed=false;}P.hints++;msg('pz-msg','찾는 중…');
   setTimeout(()=>{const N=P.s.N;
-    const find=(s,d)=>isM()?solveC(s,P.T,d):solve(s,d);
-    let sol=find(P.s,isM()?(N>=4?5:7):(N>=5?4:N===4?5:7)),note='';
-    if(!sol){P.s=clone(P.start);P.hist=[];sol=find(P.s,P.par);note='지금 판에서는 경로가 너무 길어서 처음 판으로 돌렸어요. ';}
+    let sol=P.hist.length?solve(P.s,N>=5?4:N===4?5:7):P.base_sol.slice(),note='';
+    if(!sol){P.s=clone(P.start);P.hist=[];sol=P.base_sol.slice();note='지금 판에서는 경로가 너무 길어서 처음 판으로 돌렸어요. ';}
     P.sol=sol;P.si=0;pzUI();
-    msg('pz-msg',`${note}정답 순서는 아래와 같아요. 반짝이는 칸을 차례로 누르면 ${sol.length}번 만에 ${isM()?'미션 성공이에요':'깨져요'}.`);},30);
+    msg('pz-msg',`${note}정답 순서는 아래와 같아요. 반짝이는 칸을 차례로 누르면 ${sol.length}번 만에 깨져요.`);},30);
 };
 
 /* ───── ② ★ 구출 ───── */
 const RL=[{N:3,a:2,b:3},{N:3,a:3,b:4},{N:3,a:4,b:5},{N:4,a:3,b:4},{N:4,a:3,b:5,sep:1},{N:4,a:4,b:5},{N:4,a:3,b:5,w:2},{N:5,a:3,b:4,w:2}];
 const Q={L:0,s:null,start:null,T:null,hist:[],par:0,next:null,done:false,sol:null,si:0};
 function rsLoad(){
-  const lv=RL[Q.L<RL.length?Q.L:RL.length-3+(Q.L-RL.length)%3];
-  msg('rs-msg','문제를 만드는 중…');$('rs-b').innerHTML='';$('rs-path').hidden=true;
-  setTimeout(()=>{
-    let g=null,nx=null;
-    for(let t=0;t<4;t++){const c=genMission(lv.N,lv.a,lv.b,{w:lv.w||0,sep:lv.sep});const n=nextLenM(c.s,c.T,c.par,4,lv.N>=5?150000:250000);if(!g||n){g=c;nx=n;}if(n)break;}
-    Q.s=g.s;Q.start=clone(g.s);Q.T=g.T;Q.par=g.par;Q.next=nx;Q.hist=[];Q.done=false;Q.sol=null;
-    $('rs-t').textContent='구출 '+(Q.L+1);$('rs-next').hidden=true;
-    msg('rs-msg',`최소 ${Q.par}번 만에 구출할 수 있어요.${nx&&nx>Q.par+1?` ${Q.par+1}번짜리 해법은 아예 없어서, 별 2개는 ${nx}번까지예요.`:''}`);rsUI();
-  },30);
+  if(Q.id&&!Q.done)tryEnd(Q,'leave');
+  Q.L=Math.max(0,Math.min(Q.L,LEVELS.rescue.length-1));
+  const d=LEVELS.rescue[Q.L];
+  Q.s=lvState(d);Q.start=clone(Q.s);Q.T=d.T.slice();Q.par=d.par;Q.next=d.next>0?d.next:null;Q.base_sol=d.sol;Q.hist=[];Q.done=false;Q.sol=null;
+  tryStart(Q,d);
+  $('rs-t').textContent='구출 '+(Q.L+1)+' / '+LEVELS.rescue.length;$('rs-next').hidden=true;
+  $('rs-desc').innerHTML=`흰 테두리 <b>★ ${Q.T.length}칸${Q.T.length>1?'만':''}</b>${Q.T.length>1?' 한 번의 탭으로 <b>모두 동시에</b>':'만 한 번의 탭으로'} 터뜨리면 구출 성공. 다른 칸이 같이 터지면 인정되지 않아요. 판은 다 비울 필요 없어요.${d.intro?' '+d.intro:''}`;
+  selFill($('rs-sel'),LEVELS.rescue,'구출');$('rs-sel').value=Q.L;
+  msg('rs-msg',`최소 ${Q.par}번 만에 구출할 수 있어요.${Q.next&&Q.next>Q.par+1?` ${Q.par+1}번짜리 해법은 아예 없어서, 별 2개는 ${Q.next}번까지예요.`:''}`);rsUI();
 }
 const rsStars=u=>u<=Q.par?3:Q.next?(u<=Q.next?2:1):2;
 const rsHint=()=>Q.sol&&Q.si<Q.sol.length?[Q.sol[Q.si]]:[];
@@ -421,25 +430,25 @@ function rsUI(){rsDraw();rsUI2();rsPath();$('rs-par').textContent=`★★★ ${Q
 bind($('rs-b'),()=>Q.done?null:Q.s,i=>{
   let off=false;if(Q.sol){if(i===Q.sol[Q.si])Q.si++;else{Q.sol=null;off=true;}}
   const goal=goalTap(Q.s,i,Q.T);
-  Q.hist.push(clone(Q.s));const p=tap(Q.s,i);
+  Q.hist.push(clone(Q.s));Q.taps++;const p=tap(Q.s,i);
   p.forEach((_,k)=>setTimeout(()=>beep(k*2),k*40));
   rsDraw(p);rsUI2();rsPath();
-  if(goal){Q.done=true;const u=Q.hist.length,st=rsStars(u);
-    $('rs-msg').innerHTML=`<span class="stars">${starTxt(st)}</span> ${u}번 만에 구출 성공!`;$('rs-msg').className='msg win';$('rs-next').hidden=false;rsUI2();return;}
+  if(goal){Q.done=true;const u=Q.hist.length,st=rsStars(u);SAVE[LEVELS.rescue[Q.L].id]=Math.max(SAVE[LEVELS.rescue[Q.L].id]||0,st);save();tryEnd(Q,'clear',st);selFill($('rs-sel'),LEVELS.rescue,'구출');$('rs-sel').value=Q.L;
+    $('rs-msg').innerHTML=`<span class="stars">${starTxt(st)}</span> ${u}번 만에 구출 성공!`;$('rs-msg').className='msg win';$('rs-next').hidden=Q.L>=LEVELS.rescue.length-1;rsUI2();return;}
   if(off)return msg('rs-msg','힌트와 다른 칸을 눌러서 힌트를 껐어요. 다시 누르면 지금 판에서 새로 찾아줘요.');
   if(Q.sol)return msg('rs-msg',`좋아요! 다음은 ${rsName(Q.sol[Q.si])}. 남은 ${Q.sol.length-Q.si}번.`);
-  const hit=Q.T.filter(x=>p.includes(x)).length;
-  let t=hit===2?'★ 두 칸이 같이 터졌지만 다른 칸도 터져서 인정되지 않아요. ★ 두 칸만 터져야 해요.':hit===1?'★ 한 칸만 따로 터졌어요. 다시 쌓아서 두 칸을 같이 터뜨려야 해요.':`터진 칸 ${p.length}개.`;
+  const hit=Q.T.filter(x=>p.includes(x)).length,K=Q.T.length;
+  let t=hit===K?`★ 칸이 다 터졌지만 다른 칸도 터져서 인정되지 않아요. ★ 칸만 터져야 해요.`:hit>0?`★ ${hit}칸만 먼저 터졌어요. 다시 쌓아서 ★ ${K}칸을 한 번에 터뜨려야 해요.`:`터진 칸 ${p.length}개.`;
   msg('rs-msg',t+(Q.hist.length>=Q.par?' 최소 수를 넘었어요. 이제 구출하면 최대 별 '+rsStars(Q.hist.length+1)+'개.':''));
 });
-$('rs-undo').onclick=()=>{if(!Q.hist.length||Q.done)return;Q.s=Q.hist.pop();Q.sol=null;msg('rs-msg','한 수 되돌렸어요.');rsUI();};
-$('rs-reset').onclick=()=>{Q.s=clone(Q.start);Q.hist=[];Q.done=false;Q.sol=null;$('rs-next').hidden=true;msg('rs-msg',`처음부터. 최소 ${Q.par}번 만에 구출할 수 있어요.`);rsUI();};
-$('rs-new').onclick=rsLoad;
+$('rs-undo').onclick=()=>{if(!Q.hist.length||Q.done)return;Q.undos++;Q.s=Q.hist.pop();Q.sol=null;msg('rs-msg','한 수 되돌렸어요.');rsUI();};
+$('rs-reset').onclick=()=>{Q.resets++;Q.s=clone(Q.start);Q.hist=[];Q.done=false;Q.sol=null;$('rs-next').hidden=true;msg('rs-msg',`처음부터. 최소 ${Q.par}번 만에 구출할 수 있어요.`);rsUI();};
+$('rs-sel').onchange=e=>{Q.L=+e.target.value;rsLoad();};
 $('rs-next').onclick=()=>{Q.L++;rsLoad();};
 $('rs-hint').onclick=()=>{
-  if(Q.done)return;msg('rs-msg','찾는 중…');
-  setTimeout(()=>{let sol=solveM(Q.s,Q.T,Q.s.N>=5?4:5),note='';
-    if(!sol){Q.s=clone(Q.start);Q.hist=[];sol=solveM(Q.s,Q.T,Q.par);note='지금 판에서는 경로가 너무 길어서 처음 판으로 돌렸어요. ';}
+  if(Q.done)return;Q.hints++;msg('rs-msg','찾는 중…');
+  setTimeout(()=>{let sol=Q.hist.length?solveM(Q.s,Q.T,Q.s.N>=5?4:5):Q.base_sol.slice(),note='';
+    if(!sol){Q.s=clone(Q.start);Q.hist=[];sol=Q.base_sol.slice();note='지금 판에서는 경로가 너무 길어서 처음 판으로 돌렸어요. ';}
     Q.sol=sol;Q.si=0;rsUI();
     msg('rs-msg',`${note}정답 순서는 아래와 같아요. 반짝이는 칸을 차례로 누르면 ${sol.length}번 만에 구출돼요.`);},30);
 };
@@ -513,6 +522,10 @@ function route(){
   document.querySelectorAll('.tabs a').forEach(a=>{if(a.dataset.m===m)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
 }
 window.addEventListener('hashchange',route);
+$('log-copy').onclick=async()=>{const t=JSON.stringify(LOG);try{await navigator.clipboard.writeText(t);$('log-n').textContent=`(${LOG.length}건 복사됨)`;}catch(e){prompt('아래 내용을 복사해 주세요',t);}};
+$('log-n').textContent=LOG.length?`(${LOG.length}건)`:'';
+const firstOpen=list=>{const k=list.findIndex(d=>!SAVE[d.id]);return k<0?0:k;};
+P.L=firstOpen(LEVELS.puzzle);Q.L=firstOpen(LEVELS.rescue);
 route();pzLoad();rsLoad();vsStart();
 }
 </script>

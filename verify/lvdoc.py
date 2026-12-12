@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""design/levels.json → design/LEVELS.md (레벨 설계표)"""
+import json, os
+H = os.path.dirname(os.path.abspath(__file__))
+L = json.load(open(os.path.join(H, "..", "design", "levels.json")))
+o = []
+o.append("# 터지는 격자 — 레벨 설계 (v1, 확정본)\n")
+o.append("데이터: `design/levels.json` (생성: `verify/lvpool.c` → `verify/lvselect.py`, 검산: `verify/lvcheck.c`, `verify/checklevels.js`)\n")
+o.append("""## 난이도 기준
+
+- **bits** = −log₂(아무 칸이나 눌러서 별 3개를 받을 확률) = par × log₂(누를 수 있는 칸 수) − log₂(최적 순서 수).
+  최소 수, 판 크기, 벽 수, 정답이 여러 개인지가 한 숫자에 들어감. bits가 1 오르면 운으로 깰 확률이 절반.
+- 모든 값(par, next, 정답 수)은 **근사 없이 정확히 계산**했고, 페이지 JS 엔진으로 따로 검산함 (정답 재생 100/100, 더 짧은 해법 없음 100/100).
+- 벽·얼음은 **하나씩 없애 봤을 때 결과(par 또는 정답 조합)가 바뀌는 판만** 채택 → 장식용 장애물 없음.
+- 같은 판의 회전·뒤집기는 중복으로 보고 제거.
+- **가정**: bits는 사람의 체감 난이도에 대한 가설. 플레이 기록(페이지 아래 "플레이 기록 복사")으로 보정 예정.
+
+## 곡선 설계
+
+- 10판 = 1장. 장 안에서 톱니 모양: 1→4번 오르고, **5번째 쉬어 가기**, 6→8번 오르고, **9번째 쉬어 가기**, **10번째가 장의 정점** (정답 조합이 하나뿐인 판 우선).
+- 새 요소(넓은 판·벽·얼음·★ 개수)는 장의 첫 판, 즉 **난이도가 내려간 지점**에서 소개.
+- 장 시작 난이도는 이전 장 정점보다 낮게 (리셋), 장 정점은 점점 높게.
+""")
+def table(lst, rescue):
+    o.append("| # | 장 | 판 | 벽 | 얼음 | " + ("★ | " if rescue else "") + "par (★★★) | next (★★) | bits | 정답 조합 | 첫 수 정답 비율 | 소개 |")
+    o.append("|---|---|---|---|---|" + ("---|" if rescue else "") + "---|---|---|---|---|---|")
+    for d in lst:
+        m = d["metrics"]
+        o.append(f"| {d['stage']} | {d['chapter']} {d['chapterName']} | {d['N']}×{d['N']} | {sum(d['wall'])} | {sum(d['ice'])} | " +
+                 (f"{len(d['T'])} | " if rescue else "") +
+                 f"{d['par']} | {d['next'] if d['next']>0 else '—'} | {m['bits']:.1f} | {m['sets']} | {m['goodFirstRatio']*100:.0f}% | {d['intro'] or ''} |")
+    o.append("")
+o.append("## ① 판 비우기 60판\n")
+table(L["puzzle"], False)
+o.append("## ② ★ 구출 40판\n")
+o.append("★ 개수: 구출 1–2 ★1(튜토리얼, 운으로도 잘 깨져서 여기만) → 3–15 ★2 → 16–25 ★3 → 26–39 ★3~4 → 40 보스 ★5.\n")
+table(L["rescue"], True)
+o.append("""## 장별 요약
+""")
+for name, lst in (("판 비우기", L["puzzle"]), ("구출", L["rescue"])):
+    o.append(f"**{name}**\n")
+    o.append("| 장 | 판 | bits 범위 | par 범위 |\n|---|---|---|---|")
+    for c in sorted(set(d["chapter"] for d in lst)):
+        ds = [d for d in lst if d["chapter"] == c]
+        b = [d["metrics"]["bits"] for d in ds]; p = [d["par"] for d in ds]
+        o.append(f"| {c} {ds[0]['chapterName']} | {ds[0]['stage']}–{ds[-1]['stage']} | {min(b):.1f}–{max(b):.1f} | {min(p)}–{max(p)} |")
+    o.append("")
+o.append("""## 다시 만들기
+
+```bash
+gcc -O3 -march=native -o verify/lvpool verify/lvpool.c -lm
+gcc -O3 -march=native -o verify/lvcheck verify/lvcheck.c -lm
+# 후보 생성 예: 판 비우기 4×4 벽2 얼음0, par 3~8, 40개, 시드 51 / 얼음은 pzi(의미 있는 칸에만)
+./verify/lvpool pz 4 2 0 3 8 40 51 > pool_a.jsonl
+./verify/lvpool pzi 4 0 1 2 7 30 711 > pool_b.jsonl
+python3 verify/lvselect.py pool_*.jsonl     # → design/levels.json
+python3 verify/lvdoc.py                     # → design/LEVELS.md
+python3 verify/embed.py                     # → public/index.html 에 반영
+node verify/checklevels.js                  # JS 엔진으로 독립 검산
+```
+곡선(장별 bits 범위, 톱니 모양, ★ 개수 계획)은 `verify/lvselect.py` 위쪽 표에서 바꾸면 됨.
+""")
+open(os.path.join(H, "..", "design", "LEVELS.md"), "w").write("\n".join(o))
+print("ok")
