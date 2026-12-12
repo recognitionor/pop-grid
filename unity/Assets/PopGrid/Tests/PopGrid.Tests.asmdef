@@ -3,6 +3,7 @@
     "rootNamespace": "PopGrid.Tests",
     "references": [
         "PopGrid.Core",
+        "PopGrid.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

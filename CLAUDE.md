@@ -109,7 +109,9 @@
 - Unity 6000.3.0f1, Built-in RP, 명령줄(batchmode)로 장면 생성·테스트·스냅샷·WebGL 빌드 (`unity/README.md`). 라이선스는 이 Mac에서 batchmode 동작 확인됨.
 - `Core`(엔진, Unity 의존성 없음) / `Runtime`(LevelRepository, BoardView, GameController) / `Shaders`(Droplet, Glass) / `Tests`(골든 520 + 레벨 + AI) / `Editor/Tools.cs`.
 - 장면·재질은 `Tools.BuildScene`이 코드로 생성. 연출 확인은 `Tools.Shots` → `Shots/*.png` (저장소 밖).
-- 시안 HUD는 IMGUI 영문 (한글 폰트 없음). 다음: 정식 UI + 한글 폰트, 대전 화면, 소리·진동, Android APK.
+- 힌트 탐색(`Solver`)은 탐색량 한도 15만 노드 + 할당 없는 탭 (WebGL 한 프레임 안에서 돌기 때문). 한도를 넘으면 처음 판 + 저장된 정답.
+- 원격 레벨: `public/_headers`로 `/levels/*` CORS 허용. 원격 교체·검증 실패 유지는 EditMode 테스트로 확인 (file:// 서버 흉내).
+- 시안 HUD는 IMGUI 영문 (한글 폰트 없음). 레벨 intro 문구는 아직 화면에 안 나옴. 다음: 정식 UI + 한글 폰트, 대전 화면, 소리·진동, Android APK.
 - WebGL 시안은 Cloudflare `pop-grid` 프로젝트의 `drops` 브랜치로 배포: `npx wrangler pages deploy unity/Builds/WebGL --project-name pop-grid --branch drops`.
 - 헤드리스 Chrome 캡처 주의: mac에서 창 최소 너비가 500px라 412px로 찍으면 오른쪽이 잘려 보임 (게임 문제 아님).
 

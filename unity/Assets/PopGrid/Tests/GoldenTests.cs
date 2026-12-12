@@ -98,7 +98,7 @@ namespace PopGrid.Tests
                         int lim = d.N == 3 ? 99 : d.N == 4 ? 6 : 5;
                         if (d.par > lim) continue;
                         n++;
-                        var shorter = d.IsRescue ? Solver.SolveRescue(d.ToBoard(), d.T, d.par - 1) : Solver.Solve(d.ToBoard(), d.par - 1);
+                        var shorter = d.IsRescue ? Solver.SolveRescue(d.ToBoard(), d.T, d.par - 1, int.MaxValue) : Solver.Solve(d.ToBoard(), d.par - 1, int.MaxValue);
                         Assert.That(shorter, Is.Null, $"{d.id}: {d.par - 1}수 이하 해법 있음");
                     }
             Assert.That(n, Is.GreaterThan(30));

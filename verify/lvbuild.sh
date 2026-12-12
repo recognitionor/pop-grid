@@ -9,6 +9,7 @@ python3 verify/lvselect.py "$@"
 python3 verify/lvdoc.py
 python3 verify/embed.py
 python3 verify/lvpack.py
+cp public/levels/*.json unity/Assets/PopGrid/Resources/Levels/   # Unity 내장 데이터도 같은 파일로
 node verify/checklevels.js
 [ -n "$DIST4" ] && python3 verify/d4check.py "$DIST4"
 python3 verify/lvreport.py

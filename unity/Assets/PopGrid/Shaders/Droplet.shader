@@ -48,14 +48,16 @@ Shader "PopGrid/Droplet"
             // 물방울 모양의 거리 함수 (음수 = 안쪽). 반지름 R, 아래로 처짐 tear(0..1), 늘어남 st(0..1)
             float dropSD(float2 p, float R, float tear, float st, float wob)
             {
+                // 각도에 따라 반지름이 부드럽게 바뀌는 눈물 모양: 위쪽 반은 원, 아래로 갈수록 길어짐 (꺾이는 곳 없음)
                 float2 q = p;
-                q.y += R * (0.10 * tear + 0.35 * st);                 // 무게중심이 아래로
-                float down = smoothstep(0.10 * R, -0.10 * R, q.y);   // 아래쪽으로 부드럽게 (이음매 없음)
-                q.y /= lerp(1.0, 1.0 + 0.30 * tear + 1.1 * st, down); // 아랫부분만 늘림 → 눈물 모양
-                q.x *= 1.0 + 0.10 * tear * down - 0.25 * st * down;  // 늘어나면 옆이 좁아짐
+                q.y += R * (0.10 * tear + 0.30 * st);                 // 무게중심이 아래로
                 float ang = atan2(q.y, q.x);
-                float r = R * (1.0 + wob * (0.035 * sin(ang * 3.0 + _T * 13.0 + _Seed * 6.0) + 0.025 * sin(ang * 5.0 - _T * 17.0)));
-                return length(q) - r;
+                float below = saturate(-sin(ang));                     // 0 = 위·옆, 1 = 바로 아래
+                float elong = 0.28 * tear + 1.15 * st;
+                float r = R * (1.0 + elong * below * below * (1.0 + 0.6 * below))  // 아래로 늘어남
+                            * (1.0 - 0.10 * st * (1.0 - below));       // 늘어나면 위·옆이 살짝 좁아짐
+                r *= 1.0 + wob * (0.035 * sin(ang * 3.0 + _T * 13.0 + _Seed * 6.0) + 0.025 * sin(ang * 5.0 - _T * 17.0));
+                return (length(q) - r) / (1.0 + 0.5 * elong * below); // 늘어난 쪽은 거리 보정 (가장자리 부드럽게)
             }
 
             fixed4 frag (v2f i) : SV_Target

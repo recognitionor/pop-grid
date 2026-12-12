@@ -60,6 +60,6 @@
 
 | 방식 | 방법 | 주의 |
 |---|---|---|
-| 정적 호스팅 (지금) | `public/levels/`를 그대로 배포 | 캐시 헤더: manifest는 짧게(예: 5분), 팩은 파일명에 버전을 넣거나 길게 |
+| 정적 호스팅 (지금) | `public/levels/`를 그대로 배포. **CORS 헤더 필요** (`public/_headers`: `/levels/*`에 `Access-Control-Allow-Origin: *`) — 웹 빌드가 다른 주소에서 받을 때 | 캐시 헤더: manifest는 짧게(예: 5분), 팩은 파일명에 버전을 넣거나 길게 |
 | 사내 스태틱 서버 | 같은 파일 업로드, 또는 표(시트)로 관리하려면 한 판 = 한 행으로 펼침 (`v`/`ice`/`wall`/`T`/`sol`은 문자열로) | 시트로 바꿀 때 변환 스크립트 필요 (요청 시 작성) |
-| Firebase | Hosting 또는 Storage에 같은 파일. Remote Config에는 `dataVersion`과 manifest 주소만 두는 것을 권장 | Remote Config 값 하나에 레벨 전체를 넣지 말 것 (크기 제한·수정 이력 관리가 어려움) |
+| Firebase | Hosting 또는 Storage에 같은 파일 (Hosting은 `firebase.json` headers, Storage는 버킷 CORS 설정으로 위와 같은 허용 필요). Remote Config에는 `dataVersion`과 manifest 주소만 두는 것을 권장 | Remote Config 값 하나에 레벨 전체를 넣지 말 것 (크기 제한·수정 이력 관리가 어려움) |
