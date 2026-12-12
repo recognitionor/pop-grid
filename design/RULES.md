@@ -1,6 +1,6 @@
 # 터지는 격자 — 규칙 명세 (v1, 확정본)
 
-이 문서와 `design/golden.json`(규칙 테스트 벡터), `design/levels.json`(고정 스테이지)이 제작 기준입니다.
+이 문서와 `design/golden.json`(규칙 테스트 벡터: 탭·★판정 400개 + 대전 땅 처리 120개), `design/levels.json`(고정 스테이지)이 제작 기준입니다.
 웹 프로토타입(`public/index.html`)의 엔진이 이 명세의 기준 구현이고, Unity 이식본은 골든 테스트를 모두 통과해야 합니다.
 
 ## 1. 공통 규칙

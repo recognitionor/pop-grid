@@ -11,7 +11,7 @@ o.append("""## 난이도 기준
 - **bits** = −log₂(아무 칸이나 눌러서 별 3개를 받을 확률) = par × log₂(누를 수 있는 칸 수) − log₂(최적 순서 수).
   최소 수, 판 크기, 벽 수, 정답이 여러 개인지가 한 숫자에 들어감. bits가 1 오르면 운으로 깰 확률이 절반.
 - 모든 값(par, next, 정답 수)은 **근사 없이 정확히 계산**했고, 페이지 JS 엔진으로 따로 검산함 (정답 재생 100/100, 더 짧은 해법 없음 100/100).
-- 벽·얼음은 **하나씩 없애 봤을 때 결과(par 또는 정답 조합)가 바뀌는 판만** 채택 → 장식용 장애물 없음.
+- 벽·얼음은 **하나씩 없애 봤을 때 최소 수(par) 또는 서로 다른 정답 조합 수가 바뀌는 판만** 채택 → 장식용 장애물 없음 (정답 순서 수만 바뀌는 건 인정 안 함).
 - 같은 판의 회전·뒤집기는 중복으로 보고 제거.
 - **가정**: bits는 사람의 체감 난이도에 대한 가설. 플레이 기록(페이지 아래 "플레이 기록 복사")으로 보정 예정.
 
@@ -47,6 +47,17 @@ for name, lst in (("판 비우기", L["puzzle"]), ("구출", L["rescue"])):
     o.append("")
 o.append("""## 다시 만들기
 
+이번 후보 풀 4,579판(`verify/pool/pool.jsonl.gz`)과 생성 명령 목록(`verify/pool/jobs.txt`), 장애물 검사 캐시를 저장해 두었으니 곡선만 바꿀 때는 풀을 다시 만들 필요가 없음:
+
+```bash
+gzip -dc verify/pool/pool.jsonl.gz > /tmp/pool.jsonl
+gzip -dc verify/pool/lvcheck_cache.json.gz > /tmp/lvcheck_cache.json   # 선택 (없으면 다시 계산, 수 분)
+LVCACHE=/tmp python3 verify/lvselect.py /tmp/pool.jsonl
+python3 verify/lvdoc.py && python3 verify/lvreport.py && python3 verify/embed.py && node verify/checklevels.js
+```
+
+풀을 새로 만들 때:
+
 ```bash
 gcc -O3 -march=native -o verify/lvpool verify/lvpool.c -lm
 gcc -O3 -march=native -o verify/lvcheck verify/lvcheck.c -lm
@@ -55,6 +66,7 @@ gcc -O3 -march=native -o verify/lvcheck verify/lvcheck.c -lm
 ./verify/lvpool pzi 4 0 1 2 7 30 711 > pool_b.jsonl
 python3 verify/lvselect.py pool_*.jsonl     # → design/levels.json
 python3 verify/lvdoc.py                     # → design/LEVELS.md
+python3 verify/lvreport.py                  # → design/level-design.html
 python3 verify/embed.py                     # → public/index.html 에 반영
 node verify/checklevels.js                  # JS 엔진으로 독립 검산
 ```

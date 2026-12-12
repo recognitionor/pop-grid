@@ -18,4 +18,15 @@ for(let k=0;k<400;k++){
   if(T.length){c.T=T;c.goalTap=goal;}
   cases.push(c);
 }
-console.log(JSON.stringify({rule:"탭: 중심+3, 상하좌우+2, 대각+1. 벽은 값을 받지 않음. 3 초과면 0이 되고 얼음도 사라짐. 클리어 = 모든 값 0이고 얼음 없음. goalTap = 터지는 칸 집합이 T와 정확히 같음",cases}));
+// 대전: 페이지 UI 스크립트의 vsTap을 그대로 꺼내 씀 (own: 0 중립, 1 분홍, 2 민트 / last: 20번째 수면 true)
+const vsSrc=h.match(/function vsTap\(s,i,p,last\)\{[^\n]*\}/)[0];
+const vsTap=new Function("tap","return "+vsSrc)(E.tap);
+const battle=[];
+for(let k=0;k<120;k++){
+  const s=E.mk(5);for(let i=0;i<25;i++){s.v[i]=R(4);s.own[i]=R(3);}
+  const i=R(25),p=1+R(2),last=k%3===0;
+  const before={v:s.v.slice(),own:s.own.slice()};
+  const popped=vsTap(s,i,p,last);
+  battle.push({in:before,tap:i,player:p,last,out:{v:s.v,own:s.own},popped:popped.slice().sort((a,b)=>a-b)});
+}
+console.log(JSON.stringify({battleRule:"대전 탭: 터진 칸은 누른 사람 땅. 단 last(20번째 수)면 상대 땅이 터질 때 중립(0)이 됨",battle,rule:"탭: 중심+3, 상하좌우+2, 대각+1. 벽은 값을 받지 않음. 3 초과면 0이 되고 얼음도 사라짐. 클리어 = 모든 값 0이고 얼음 없음. goalTap = 터지는 칸 집합이 T와 정확히 같음",cases}));

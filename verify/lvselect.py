@@ -97,13 +97,13 @@ def relevant(r):
     for tok in rest.split():
         name, val = tok.split(":")
         p2, s2, n2 = (val.split("/") + ["0"])[:3]
-        changed = int(p2) != r["par"] or int(s2) != r["sets"] or float(n2) != r["nopt"]
+        changed = int(p2) != r["par"] or int(s2) != r["sets"]  # 최소 수나 정답 조합 수가 바뀌어야 의미 있는 장애물
         detail[name] = {"par_without": int(p2), "sets_without": int(s2), "changed": changed}
         ok &= changed
     return ok, detail
 
 def pick(chapters, mode, used, kplan=None):
-    out = []
+    out = []; maxK = [0]
     for ci, (name, cond, (lo, hi), intro) in enumerate(chapters):
         for j in range(10):
             target = lo + (hi - lo) * SAW[j]
@@ -127,9 +127,10 @@ def pick(chapters, mode, used, kplan=None):
             used.add(chosen["key"])
             note = None
             if j == 0 and intro: note = intro
-            if mode == "rs" and k != (kplan[ci][j - 1] if j else (kplan[ci - 1][9] if ci else 0)):
+            if mode == "rs" and k > maxK[0]:  # ★ 개수는 지금까지 최대보다 늘어날 때만 안내
                 kn = RS_KNOTE.get(k)
                 note = (note + " " + kn) if (note and kn) else (kn or note)
+            if mode == "rs": maxK[0] = max(maxK[0], k)
             out.append(dict(chosen, chapter=ci + 1, chapterName=name, target=round(target, 2), intro=note))
             print(f"{mode} {ci+1}-{j+1:2d} {name:8s} 목표 {target:5.1f} → bits {chosen['bits']:5.1f} par {chosen['par']} next {chosen['next']} sets {chosen['sets']} 벽{W(chosen)} 얼음{I(chosen)} ★{len(chosen['T'])}", file=sys.stderr)
     return out

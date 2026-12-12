@@ -11,7 +11,7 @@
 | `README.md` | 공개 저장소용 소개 |
 | `deploy.sh` | GitHub 공개 저장소 생성·푸시 + Cloudflare Pages 배포 스크립트 |
 | `verify/` | 규칙 검증에 쓴 C/Python 프로그램과 검산용 맵(`maps.json`), 레벨 생성·검산 도구(`lvcore.h`, `lvpool.c`, `lvcheck.c`, `lvselect.py`, `lvdoc.py`, `embed.py`, `checklevels.js`, `golden.js`) |
-| `design/` | **제작 기준 문서**: `RULES.md`(규칙 명세), `LEVELS.md`(레벨 설계표), `levels.json`(고정 스테이지 100판), `golden.json`(규칙 테스트 벡터 400개), `level-design.html`(곡선 리포트) |
+| `design/` | **제작 기준 문서**: `RULES.md`(규칙 명세), `LEVELS.md`(레벨 설계표), `levels.json`(고정 스테이지 100판), `golden.json`(규칙 테스트 벡터: 탭 400 + 대전 120), `level-design.html`(곡선 리포트) |
 | `CLAUDE.md` | 이 문서 |
 
 온라인 미리보기(claude.ai 아티팩트, 소유자만 열람): https://claude.ai/artifact/9AmcKrJGt1SwPQCpvhxsRR
