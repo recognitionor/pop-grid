@@ -1,0 +1,295 @@
+// 물 쏘기·클리어 연출 (검토용으로 여러 안). 그림은 Fx 셰이더 도형, 물은 BoardView의 물(메타볼)로 그려서 기존 물방울과 합쳐짐.
+// 모든 위치는 보드 로컬 좌표(칸 간격 1). Evaluate(now)는 시작 시각과 now만으로 그림이 정해짐 (스크린샷 검증용).
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PopGrid
+{
+    public enum ShotFx { Spray = 0, Dropper = 1, Cloud = 2, Steam = 3 }
+    public enum ClearFx { Bloom = 0, Fireworks = 1, Rainbow = 2 }
+
+    public sealed class FxView : MonoBehaviour
+    {
+        public BoardView view;
+        public Material fxMaterial;
+
+        public static readonly string[] ShotNames = { "SPRAY", "DROPPER", "CLOUD", "STEAM" };
+        public static readonly string[] ClearNames = { "BLOOM", "FIREWORKS", "RAINBOW" };
+
+        enum Shape { Puff = 0, Cloud = 1, Star = 2, Flower = 3, Ring = 4, Bottle = 5, Dropper = 6, Rainbow = 7, Sparkle = 8 }
+
+        bool shotOn; ShotFx shotKind; int shotCell; float shotStart;
+        bool clearOn; ClearFx clearKind; float clearStart; int clearStars;
+        readonly List<MeshRenderer> quads = new List<MeshRenderer>(); int used;
+        MaterialPropertyBlock mpb; Transform root;
+
+        static readonly int pShape = Shader.PropertyToID("_Shape"), pColor = Shader.PropertyToID("_Color"), pColor2 = Shader.PropertyToID("_Color2"),
+            pAlpha = Shader.PropertyToID("_Alpha"), pP = Shader.PropertyToID("_P");
+
+        /// <summary>물 쏘기 연출 시작. 반환값 = 물이 칸에 닿는 시각까지 걸리는 시간(이만큼 늦게 BoardView.Play).</summary>
+        public float PlayShot(int cell, float now, ShotFx kind)
+        {
+            Hook(); shotOn = true; shotKind = kind; shotCell = cell; shotStart = now;
+            return Lead(kind);
+        }
+        public static float Lead(ShotFx k) => k == ShotFx.Spray ? 0.22f : k == ShotFx.Dropper ? 0.30f : k == ShotFx.Cloud ? 0.30f : 0.16f;
+
+        public void PlayClear(float start, ClearFx kind, int stars) { Hook(); clearOn = true; clearKind = kind; clearStart = start; clearStars = stars; }
+        public void StopAll() { shotOn = false; clearOn = false; }
+
+        bool hooked;
+        void Hook() { if (!hooked && view) { view.ExtraLiquid += Liquid; hooked = true; } }
+        void OnDestroy() { if (hooked && view) view.ExtraLiquid -= Liquid; }
+
+        // ---------- 도우미 ----------
+        static float EaseOutBack(float u) { u = Mathf.Clamp01(u); const float c1 = 1.70158f, c3 = c1 + 1; float x = u - 1; return 1 + c3 * x * x * x + c1 * x * x; }
+        static float H(float x) => Mathf.Repeat(Mathf.Sin(x * 127.1f) * 43758.5453f, 1f);   // 결정적 난수 0..1
+        Vector2 Cell(int i) => view.CellPos(i);
+
+        void Draw(Shape s, Vector2 pos, float size, Color c, Color c2, float alpha = 1, float p = 0, float rotDeg = 0, float sx = 1, int order = 120)
+        {
+            if (alpha <= 0.003f || size <= 0.001f) return;
+            if (!root) { root = new GameObject("fx").transform; }
+            root.SetPositionAndRotation(view.transform.position, view.transform.rotation);
+            if (used == quads.Count)
+            {
+                var go = new GameObject("q"); go.transform.SetParent(root, false);
+                go.AddComponent<MeshFilter>().sharedMesh = BoardView.SharedQuad;
+                var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = fxMaterial; quads.Add(mr);
+            }
+            var r = quads[used++]; r.enabled = true; r.sortingOrder = order;
+            r.transform.localPosition = new Vector3(pos.x, pos.y, -1.5f);
+            r.transform.localRotation = Quaternion.Euler(0, 0, rotDeg);
+            r.transform.localScale = new Vector3(size * sx, size, 1);
+            mpb = mpb ?? new MaterialPropertyBlock(); mpb.Clear();
+            mpb.SetFloat(pShape, (float)s); mpb.SetColor(pColor, c); mpb.SetColor(pColor2, c2); mpb.SetFloat(pAlpha, alpha); mpb.SetFloat(pP, p);
+            r.SetPropertyBlock(mpb);
+        }
+
+        const float DropperSize = 1.4f, DropperRest = 1.30f;
+        // 분무기 노즐 끝 (보드 로컬)
+        Vector2 BottlePos(Vector2 c) => c + new Vector2(1.05f, 0.95f);
+        const float BottleSize = 1.4f, BottleRot = -22f;
+        Vector2 NozzleTip(Vector2 c)
+        {
+            var local = new Vector2(-0.44f, 0.38f) * BottleSize * 0.5f;
+            return BottlePos(c) + (Vector2)(Quaternion.Euler(0, 0, BottleRot) * local);
+        }
+
+        // ---------- 그림 (Fx 도형) ----------
+        public void Evaluate(float now)
+        {
+            used = 0;
+            if (view && view.Size > 0)
+            {
+                if (shotOn) DrawShot(now);
+                if (clearOn) DrawClear(now);
+            }
+            for (int k = used; k < quads.Count; k++) quads[k].enabled = false;
+        }
+
+        void DrawShot(float now)
+        {
+            float t = now - shotStart; Vector2 c = Cell(shotCell);
+            switch (shotKind)
+            {
+                case ShotFx.Spray:
+                {
+                    if (t > 0.65f) { shotOn = false; return; }
+                    float appear = EaseOutBack(t / 0.09f), leave = Mathf.Clamp01((t - 0.42f) / 0.2f);
+                    float squeeze = t < 0.09f ? 0 : t < 0.15f ? (t - 0.09f) / 0.06f : t < 0.30f ? 1 : Mathf.Clamp01(1 - (t - 0.30f) / 0.1f);
+                    Vector2 bp = BottlePos(c) + new Vector2(0.4f, 0.3f) * leave * leave;
+                    Draw(Shape.Bottle, bp, BottleSize * appear, new Color(1f, 0.58f, 0.62f), new Color(0.25f, 0.75f, 0.75f), 1 - leave, squeeze, BottleRot);
+                    // 물안개 (흰 김)
+                    Vector2 tip = NozzleTip(c);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float ti = t - 0.10f - i * 0.012f; if (ti < 0 || ti > 0.35f) continue;
+                        float u = ti / 0.35f;
+                        Vector2 dir = (c - tip).normalized; Vector2 side = new Vector2(-dir.y, dir.x);
+                        Vector2 pos = tip + dir * (0.2f + 1.0f * u) + side * (H(i + 3) - 0.5f) * 0.6f * u;
+                        Draw(Shape.Puff, pos, 0.30f + 0.65f * u, Steam, Color.white, 0.75f * (1 - u), 0, 0, 1, 115);
+                    }
+                    break;
+                }
+                case ShotFx.Dropper:
+                {
+                    if (t > 0.70f) { shotOn = false; return; }
+                    float down = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / 0.13f), 3), up = Mathf.Clamp01((t - 0.38f) / 0.25f);
+                    float y = Mathf.Lerp(c.y + 3.0f, c.y + DropperRest, down) + up * up * 2.0f;
+                    float squeeze = t < 0.13f ? 0 : t < 0.20f ? (t - 0.13f) / 0.07f : Mathf.Clamp01(1 - (t - 0.24f) / 0.1f);
+                    Draw(Shape.Dropper, new Vector2(c.x, y), DropperSize, new Color(1f, 0.42f, 0.45f), Color.white, 1 - up, squeeze);
+                    // 물결
+                    float rt = t - Lead(ShotFx.Dropper);
+                    if (rt > 0 && rt < 0.35f) { float u = rt / 0.35f; Draw(Shape.Ring, c, 0.6f + 2.6f * u, Color.white, Color.white, (1 - u) * 0.9f, 1 - u, 0, 1, 118); }
+                    break;
+                }
+                case ShotFx.Cloud:
+                {
+                    if (t > 0.85f) { shotOn = false; return; }
+                    float pop = EaseOutBack(t / 0.12f), fade = Mathf.Clamp01((t - 0.55f) / 0.3f);
+                    float bob = Mathf.Sin(t * 18f) * 0.03f;
+                    Draw(Shape.Cloud, c + new Vector2(0, 1.10f + bob + fade * 0.4f), 1.25f * pop, new Color(0.86f, 0.92f, 1f), Color.white, 1 - fade, 0, 0, 1.25f);
+                    break;
+                }
+                case ShotFx.Steam:
+                {
+                    if (t > 0.6f) { shotOn = false; return; }
+                    for (int i = 0; i < 10; i++)
+                    {
+                        float ti = t - i * 0.008f; if (ti < 0 || ti > 0.45f) continue;
+                        float u = ti / 0.45f, ang = i * 36f + H(i) * 20f;
+                        Vector2 d = new Vector2(Mathf.Cos(ang * Mathf.Deg2Rad), Mathf.Sin(ang * Mathf.Deg2Rad));
+                        Vector2 pos = c + d * (0.15f + 1.05f * (1 - (1 - u) * (1 - u))) + new Vector2(0, 0.35f * u);
+                        Draw(Shape.Puff, pos, 0.36f + 0.75f * u, Steam, Color.white, 0.95f * (1 - u * u), 0, 0, 1, 125);
+                    }
+                    break;
+                }
+            }
+        }
+
+        // ---------- 물 (BoardView 물 렌더링으로 그림) ----------
+        void Liquid(float now)
+        {
+            if (!view) return;
+            if (clearOn && clearKind == ClearFx.Fireworks) FireworkWater(now);
+            if (!shotOn) return;
+            float t = now - shotStart; Vector2 c = Cell(shotCell);
+            switch (shotKind)
+            {
+                case ShotFx.Spray:
+                {   // 고운 물방울 16개: 노즐 → 3×3 범위 (가운데 쪽으로 더 많이)
+                    Vector2 tip = NozzleTip(c);
+                    for (int i = 0; i < 16; i++)
+                    {
+                        float t0 = 0.10f + i * 0.005f, ti = t - t0, dur = 0.12f; if (ti < 0 || ti > dur) continue;
+                        float u = ti / dur;
+                        float rr = Mathf.Pow(H(i * 1.3f), 1.6f) * 0.95f, aa = H(i * 2.7f) * 6.283f;
+                        Vector2 end = c + new Vector2(Mathf.Cos(aa), Mathf.Sin(aa)) * rr;
+                        view.AddBlob(Vector2.Lerp(tip, end, u), Mathf.Lerp(0.035f, 0.06f, u));
+                    }
+                    break;
+                }
+                case ShotFx.Dropper:
+                {
+                    float y = c.y + DropperRest - 0.41f * DropperSize;   // 스포이트 끝
+                    if (t > 0.13f && t < 0.22f) view.AddBlob(new Vector2(c.x, y - 0.02f), Mathf.Lerp(0.02f, 0.11f, (t - 0.13f) / 0.09f));
+                    else if (t >= 0.22f && t < Lead(ShotFx.Dropper))
+                    {
+                        float u = (t - 0.22f) / (Lead(ShotFx.Dropper) - 0.22f);
+                        float yy = Mathf.Lerp(y, c.y, u * u);
+                        view.AddBlob(new Vector2(c.x, yy), 0.11f); view.AddBlob(new Vector2(c.x, yy + 0.09f), 0.06f);
+                    }
+                    break;
+                }
+                case ShotFx.Cloud:
+                {   // 빗방울 16개
+                    for (int i = 0; i < 16; i++)
+                    {
+                        float t0 = 0.10f + i * 0.014f, ti = t - t0; if (ti < 0) continue;
+                        float x = c.x + (H(i * 3.1f) - 0.5f) * 2.0f * (0.35f + 0.65f * H(i * 7.7f));
+                        float ty = c.y + (H(i * 5.3f) - 0.5f) * 1.8f;
+                        float y = c.y + 0.75f - 7.5f * ti;
+                        if (y < ty) continue;
+                        view.AddBlob(new Vector2(x, y), 0.045f); view.AddBlob(new Vector2(x, y + 0.07f), 0.03f);
+                    }
+                    break;
+                }
+                case ShotFx.Steam:
+                {   // 김이 식으며 맺히는 작은 물방울
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float ti = t - 0.10f - i * 0.01f; if (ti < 0 || ti > 0.12f) continue;
+                        float ang = i * 45f * Mathf.Deg2Rad;
+                        view.AddBlob(c + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 0.75f, 0.05f * (ti / 0.12f));
+                    }
+                    break;
+                }
+            }
+        }
+
+        // ---------- 클리어 ----------
+        static readonly Color Steam = new Color(0.80f, 0.88f, 0.98f);
+        static readonly Color Gold = new Color(1f, 0.82f, 0.20f), Gold2 = new Color(1f, 0.62f, 0.10f);
+        static readonly Color[] Petals = { new Color(1f, 0.55f, 0.70f), new Color(1f, 0.85f, 0.35f), new Color(1f, 1f, 1f), new Color(0.75f, 0.62f, 1f), new Color(1f, 0.62f, 0.45f) };
+
+        void DrawClear(float now)
+        {
+            float t = now - clearStart; if (t < 0) return;
+            int N = view.Size; float top = N * 0.5f + 0.95f;
+            // 공통: 별 개수만큼 금별이 하나씩 퐁퐁
+            for (int k = 0; k < 3; k++)
+            {
+                float tk = t - 0.25f - k * 0.28f; if (tk < 0) continue;
+                bool earned = k < clearStars;
+                float s = EaseOutBack(tk / 0.25f) * (k == 1 ? 1.05f : 0.85f);
+                Draw(Shape.Star, new Vector2((k - 1) * 1.0f, top + (k == 1 ? 0.15f : 0)), s, earned ? Gold : new Color(0.8f, 0.85f, 0.8f), earned ? Gold2 : new Color(0.65f, 0.7f, 0.65f), 1, 0, Mathf.Sin(t * 3 + k) * 6, 1, 135);
+                if (earned && tk < 0.5f)
+                    for (int j = 0; j < 5; j++) { float a = j * 72 * Mathf.Deg2Rad; float u = tk / 0.5f; Draw(Shape.Sparkle, new Vector2((k - 1) * 1.0f, top) + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (0.3f + 0.6f * u), 0.35f * (1 - u), Color.white, Color.white, 1 - u, 0, 0, 1, 136); }
+            }
+            switch (clearKind)
+            {
+                case ClearFx.Bloom:
+                    for (int i = 0; i < N * N; i++)
+                    {
+                        Vector2 c = Cell(i);
+                        float dist = c.magnitude, ti = t - 0.15f - dist * 0.14f; if (ti < 0) continue;
+                        float grow = EaseOutBack(ti / 0.35f), bloom = Mathf.Clamp01(ti / 0.45f);
+                        var col = Petals[(i * 7 + 3) % Petals.Length];
+                        Draw(Shape.Flower, c + new Vector2(0, Mathf.Sin(t * 2.5f + i) * 0.02f), 0.78f * grow, col, Color.Lerp(col, Color.white, 0.5f), 1, bloom, Mathf.Sin(t * 1.5f + i) * 8);
+                        if (ti < 0.4f) { float u = ti / 0.4f; Draw(Shape.Sparkle, c + new Vector2(0.32f, 0.32f) * (1 + u), 0.3f * (1 - u), Color.white, Color.white, 1 - u); }
+                    }
+                    break;
+                case ClearFx.Fireworks:
+                    for (int j = 0; j < 3; j++)
+                    {
+                        float tb = t - 0.1f - j * 0.45f - 0.35f; if (tb < 0 || tb > 0.6f) continue;
+                        Vector2 apex = FireApex(j, N); float u = tb / 0.6f;
+                        for (int k = 0; k < 10; k++) { float a = (k * 36 + j * 20) * Mathf.Deg2Rad; Draw(Shape.Sparkle, apex + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (0.4f + 1.8f * u), 0.6f * (1 - u), k % 2 == 0 ? Gold : Color.white, Color.white, 1 - u, 0, 0, 1, 125); }
+                        if (tb < 0.15f) Draw(Shape.Puff, apex, 1.6f * (tb / 0.15f), new Color(1f, 0.95f, 0.7f), Color.white, 1 - tb / 0.15f, 0, 0, 1, 124);   // 터지는 빛
+                    }
+                    break;
+                case ClearFx.Rainbow:
+                {
+                    float rev = Mathf.Clamp01(t / 0.7f);
+                    Draw(Shape.Rainbow, new Vector2(0, N * 0.5f + 0.2f), N + 3.4f, Color.white, Color.white, 0.95f, rev, 0, 1, -5);
+                    for (int j = 0; j < 14; j++)
+                    {
+                        float tj = t - 0.3f - j * 0.08f; if (tj < 0) continue;
+                        float tw = 0.5f + 0.5f * Mathf.Sin(tj * 9f + j);
+                        Vector2 pos = new Vector2((H(j * 2.1f) - 0.5f) * (N + 1.5f), (H(j * 4.3f) - 0.5f) * (N + 1.0f) + Mathf.Sin(tj * 2 + j) * 0.1f - tj * 0.15f);
+                        Draw(Shape.Sparkle, pos, 0.35f * tw, j % 3 == 0 ? Gold : Color.white, Color.white, Mathf.Clamp01(1.8f - tj * 0.6f));
+                    }
+                    break;
+                }
+            }
+        }
+
+        Vector2 FireApex(int j, int N) => new Vector2((j - 1) * N * 0.32f, N * 0.25f + (j % 2) * 0.6f);
+
+        void FireworkWater(float now)
+        {
+            float t = now - clearStart; if (t < 0) return;
+            int N = view.Size; float bottom = view.BottomY;
+            for (int j = 0; j < 3; j++)
+            {
+                float tj = t - 0.1f - j * 0.45f; if (tj < 0) continue;
+                Vector2 apex = FireApex(j, N);
+                if (tj < 0.35f)
+                {   // 솟아오르는 물줄기
+                    float u = tj / 0.35f; float y = Mathf.Lerp(bottom, apex.y, 1 - (1 - u) * (1 - u));
+                    view.AddBlob(new Vector2(apex.x, y), 0.15f); view.AddBlob(new Vector2(apex.x, y - 0.18f), 0.10f); view.AddBlob(new Vector2(apex.x, y - 0.34f), 0.06f);
+                    continue;
+                }
+                float s = tj - 0.35f; if (s > 0.9f) continue;
+                for (int k = 0; k < 18; k++)
+                {
+                    float a = (k * (360f / 18) + j * 13) * Mathf.Deg2Rad, sp = 2.6f + 0.9f * H(k + j * 9);
+                    var p = apex + new Vector2(Mathf.Cos(a) * sp * s, Mathf.Sin(a) * sp * s - 3.5f * s * s);
+                    float r = 0.14f * (1 - s / 0.9f);
+                    view.AddBlob(p, r); view.AddBlob(p - new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.12f, r * 0.6f);   // 꼬리
+                }
+            }
+        }
+    }
+}

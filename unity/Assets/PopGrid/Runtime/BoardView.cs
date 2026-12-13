@@ -49,6 +49,10 @@ namespace PopGrid
 
         public static readonly Color Pink = new Color(1f, 0.44f, 0.57f, 0.75f), Mint = new Color(0.25f, 0.82f, 0.77f, 0.75f);
         public int Size => N;
+        /// <summary>연출(FxView)이 물 덩어리를 더 그릴 때 쓰는 고리: Evaluate 중에 호출됨.</summary>
+        public System.Action<float> ExtraLiquid;
+        public void AddBlob(Vector2 localPos, float visibleRadius) => Blob(localPos, visibleRadius);
+        public float BottomY => -(N * 0.5f) - 0.25f;
         public static Mesh SharedQuad => Quad();
 
         static Mesh Quad()
@@ -300,6 +304,7 @@ namespace PopGrid
                     Blob(p, 0.075f * (1 - s / life));
                 }
             }
+            ExtraLiquid?.Invoke(now);
             for (int k = blobUsed; k < blobs.Count; k++) blobs[k].enabled = false;
             SyncLiquidCamera();
         }

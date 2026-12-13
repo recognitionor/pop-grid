@@ -7,8 +7,8 @@ Unity 6000.3.0f1 · Built-in 렌더 파이프라인 · 세로 화면 · 외부 �
 | 폴더 | 내용 |
 |---|---|
 | `Assets/PopGrid/Core` | 규칙 엔진 (Unity 의존성 없음): `Board`(탭·클리어·★ 판정·대전 땅), `Solver`(힌트 탐색), `VersusGame`(대전 + 컴퓨터 3단계), `Levels`(데이터 모델) |
-| `Assets/PopGrid/Runtime` | `LevelRepository`(내장/원격 레벨, sha256 검증, 캐시, id 기준 진행 저장), `BoardView`(물방울 연출), `GameController`(시안용 플레이 화면) |
-| `Assets/PopGrid/Shaders` | `Blob`(물 밀도 덩어리), `Liquid`(밀도장 → 매끈한 물: 테두리·하이라이트), `Pad`(잎사귀 받침·얼음·나무 벽·★·미리보기), `Sunny`(햇살 정원 배경) |
+| `Assets/PopGrid/Runtime` | `LevelRepository`(내장/원격 레벨, sha256 검증, 캐시, id 기준 진행 저장), `BoardView`(물방울 연출), `FxView`(물 쏘기 4안·클리어 3안 연출), `GameController`(시안용 플레이 화면) |
+| `Assets/PopGrid/Shaders` | `Fx`(연출 도형: 김·구름·별·꽃·물결·분무기·스포이트·무지개·반짝이), `Blob`(물 밀도 덩어리), `Liquid`(밀도장 → 매끈한 물: 테두리·하이라이트), `Pad`(잎사귀 받침·얼음·나무 벽·★·미리보기), `Sunny`(햇살 정원 배경) |
 | `Assets/PopGrid/Resources/Levels` | 내장 레벨 팩 (`public/levels/`와 같은 파일) |
 | `Assets/PopGrid/Tests` | EditMode 테스트: 웹 엔진 골든 520케이스, 내장 레벨 정답·최소 수, 별 규칙, AI 강도 순서 |
 | `Assets/PopGrid/Editor/Tools.cs` | 명령줄 도구: 장면 생성, 연출 스냅샷, WebGL 빌드 |
@@ -42,6 +42,13 @@ P=$PWD/unity
 - 시간표: 누른 칸에서 이웃으로 물덩이가 날아감(상하좌우 0.09초, 대각선 0.14초에 도착) → 커지는 칸 0.28초(탄성). 터지는 칸 0~0.14 부풀기 → 0.14~0.30 아래 덩어리가 늘어나며 목이 가늘어짐 → 0.30 끊어져 낙하 → 판 아래에서 물 튀김(0.45초).
 - 가만히 있을 때: 3은 계속 떨림("곧 떨어짐"), 2는 살짝 출렁.
 - 입력: 누르고 있으면 미리보기(터질 칸 주황, 값만 받는 칸 옅은 색) → 같은 칸에서 떼면 두기, 밖으로 밀면 취소.
+
+## 연출 안 (검토 중, FxView)
+
+- 물 쏘기: SPRAY(분무기) / DROPPER(스포이트) / CLOUD(비구름) / STEAM(스팀). 물이 칸에 닿는 시각(lead 0.16~0.30초)부터 BoardView.Play 시작.
+- 클리어: BLOOM(꽃 피우기) / FIREWORKS(물 불꽃놀이) / RAINBOW(무지개). 공통으로 별 개수만큼 금별 + CLEAR! 글자.
+- 화면 아래 SHOT / 클리어 버튼으로 바꾸고 TEST로 클리어 미리보기 (PlayerPrefs `pg.shotfx`, `pg.clearfx`).
+- 연출의 물(분무 입자·빗방울·불꽃놀이 물방울)은 BoardView.ExtraLiquid 고리로 같은 물 렌더링에 그려져 기존 물방울과 합쳐짐.
 
 ## 시안 단계에서 남겨 둔 것
 

@@ -39,8 +39,9 @@ namespace PopGrid.EditorTools
             cam.backgroundColor = new Color(.62f, .86f, .70f); cam.transform.position = new Vector3(0, 0, -10);
             var boardGo = new GameObject("Board");
             var view = boardGo.AddComponent<BoardView>(); view.padMaterial = pad; view.blobMaterial = blob; view.liquidMaterial = liquid; view.mainCamera = cam;
+            var fx = new GameObject("Fx").AddComponent<FxView>(); fx.view = view; fx.fxMaterial = Mat("Fx", "PopGrid/Fx");
             var ctl = new GameObject("Game").AddComponent<GameController>();
-            ctl.view = view; ctl.glassMaterial = glass;
+            ctl.view = view; ctl.glassMaterial = glass; ctl.fx = fx;
             Directory.CreateDirectory(Root + "/Scenes");
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -113,6 +114,27 @@ namespace PopGrid.EditorTools
             // 4) 5×5 + 대전 땅 색
             var b4 = new Board(5); for (int i = 0; i < 25; i++) { b4.V[i] = (i * 7) % 4; b4.Own[i] = i % 3; }
             Setup(b4, null); Snap("04_5x5_owners", 5f);
+
+            // 5) 물 쏘기 4종 · 클리어 3종 (검토용 프레임)
+            var fx = Object.FindFirstObjectByType<FxView>();
+            for (int k = 0; k < 4; k++)
+            {
+                var bs = new Board(4, new[] { 1, 2, 0, 1, 2, 3, 1, 0, 0, 2, 3, 1, 1, 0, 2, 0 }, null, null);
+                Setup(bs, null);
+                float t0 = 10f + k * 5f;
+                var chs = bs.Tap(5);
+                float lead = fx.PlayShot(5, t0, (ShotFx)k);
+                view.Play(chs, t0 + lead);
+                for (int f = 0; f <= 16; f++) { float t = t0 + f * 0.05f; fx.Evaluate(t); Snap($"fx_shot{k}_{f:D2}", t); }
+                fx.StopAll();
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                var bc = new Board(4); Setup(bc, null);
+                float t0 = 40f + k * 5f; fx.PlayClear(t0, (ClearFx)k, 3);
+                for (int f = 0; f <= 20; f++) { float t = t0 + f * 0.1f; fx.Evaluate(t); Snap($"fx_clear{k}_{f:D2}", t); }
+                fx.StopAll();
+            }
 
             cam.targetTexture = null; RenderTexture.active = null;
             Debug.Log("[PopGrid] shots saved to " + outDir);

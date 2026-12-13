@@ -9,6 +9,8 @@ namespace PopGrid
     public sealed class GameController : MonoBehaviour
     {
         public BoardView view;
+        public FxView fx;
+        ShotFx shotFx; ClearFx clearFx;
         public Material glassMaterial;
         public string remoteBase = "https://pop-grid.pages.dev/levels";
         public bool checkRemote = true;
@@ -27,6 +29,7 @@ namespace PopGrid
             Application.targetFrameRate = 60;
             cam = Camera.main;
             repo.Load();
+            shotFx = (ShotFx)Mathf.Clamp(PlayerPrefs.GetInt("pg.shotfx", 0), 0, 3); clearFx = (ClearFx)Mathf.Clamp(PlayerPrefs.GetInt("pg.clearfx", 0), 0, 2);
             index = FirstOpen();
             // 배경 사각형 (CreatePrimitive는 충돌체를 붙이는데 WebGL 빌드에서 물리 모듈이 빠질 수 있어 직접 만듦)
             var bgGo = new GameObject("Background");
@@ -44,7 +47,7 @@ namespace PopGrid
         {
             index = Mathf.Clamp(index, 0, Levels.Count - 1);
             def = Levels[index];
-            board = def.ToBoard(); hist.Clear(); done = false; hint = null; view.SetHint(-1);
+            board = def.ToBoard(); hist.Clear(); done = false; hint = null; view.SetHint(-1); if (fx) fx.StopAll();
             view.Bind(board, def.IsRescue ? def.T : null);
             msg = (def.intro ?? "") == "" ? "" : "NEW";
             Fit();
@@ -70,6 +73,7 @@ namespace PopGrid
             if (Screen.width != lastW || Screen.height != lastH) { lastW = Screen.width; lastH = Screen.height; Fit(); }
             HandleInput();
             view.Evaluate(now);
+            if (fx) fx.Evaluate(now);
         }
         int lastW, lastH;
 
@@ -79,7 +83,7 @@ namespace PopGrid
             Vector3 w = cam.ScreenToWorldPoint(Input.mousePosition);
             // HUD 영역(위 14%, 아래 20%)은 판 입력에서 제외
             float y = Input.mousePosition.y / Screen.height;
-            bool inHud = y > .86f || y < .20f;
+            bool inHud = y > .86f || y < .27f;
             if (Input.GetMouseButtonDown(0) && !inHud) { pressCell = view.CellAt(w); if (!board.CanTap(pressCell)) pressCell = -1; view.SetPreview(pressCell); }
             if (Input.GetMouseButton(0) && pressCell >= 0) view.SetPreview(view.CellAt(w) == pressCell ? pressCell : -1);
             if (Input.GetMouseButtonUp(0) && pressCell >= 0)
@@ -97,17 +101,20 @@ namespace PopGrid
             if (hint != null) { if (hintStep < hint.Count && hint[hintStep] == i) { hintStep++; view.SetHint(hintStep < hint.Count ? hint[hintStep] : -1); } else { hint = null; view.SetHint(-1); } }
             hist.Push(board.Clone());
             var ch = board.Tap(i);
-            view.Play(ch, Time.time);
+            float lead = fx ? fx.PlayShot(i, Time.time, shotFx) : 0;   // 물 쏘기 연출 → 물이 닿는 순간부터 물방울 변화
+            view.Play(ch, Time.time + lead);
             if (goal || (!def.IsRescue && board.Cleared()))
             {
                 done = true; int st = def.Stars(hist.Count);
                 Progress.Record(def.id, st);
+                if (fx) fx.PlayClear(Time.time + lead + 0.75f, clearFx, st);
+                clearAt = Time.time + lead + 0.75f; clearStars = st;
                 msg = $"CLEAR  {Stars(st)}  in {hist.Count}";
             }
         }
 
-        void Undo() { if (hist.Count == 0 || done) return; var b = hist.Pop(); CopyInto(b); view.Snap(); hint = null; view.SetHint(-1); }
-        void Reset() { if (hist.Count == 0) return; var b = def.ToBoard(); hist.Clear(); done = false; CopyInto(b); view.Snap(); hint = null; view.SetHint(-1); msg = ""; }
+        void Undo() { if (hist.Count == 0 || done) return; var b = hist.Pop(); CopyInto(b); view.Snap(); if (fx) fx.StopAll(); hint = null; view.SetHint(-1); }
+        void Reset() { if (hist.Count == 0) return; var b = def.ToBoard(); hist.Clear(); done = false; CopyInto(b); view.Snap(); if (fx) fx.StopAll(); hint = null; view.SetHint(-1); msg = ""; }
         void CopyInto(Board b) { System.Array.Copy(b.V, board.V, b.V.Length); System.Array.Copy(b.Ice, board.Ice, b.Ice.Length); }
 
         void Hint()
@@ -122,7 +129,19 @@ namespace PopGrid
         static string Stars(int n) => new string('*', n) + new string('.', 3 - n);
 
         // ---------- HUD (시안) ----------
-        GUIStyle big, small, btn;
+        GUIStyle big, small, btn, banner; float clearAt = -99; int clearStars;
+        void ClearBanner(float W)
+        {   // 클리어 글자: 튀어나왔다가 살짝 흔들림
+            float t = Time.time - clearAt; if (t < 0 || (!done && t > 2.5f)) return;
+            if (banner == null) { banner = new GUIStyle(GUI.skin.label) { fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter }; }
+            float u = Mathf.Clamp01(t / 0.35f), s;
+            s = Mathf.Max(0.01f, (1 + 2.70158f * Mathf.Pow(u - 1, 3) + 1.70158f * Mathf.Pow(u - 1, 2))) * (1 + 0.03f * Mathf.Sin(t * 5));
+            var m = GUI.matrix; var r = new Rect(0, 96, W, 70); var c = r.center;
+            GUI.matrix = m * Matrix4x4.TRS(c, Quaternion.Euler(0, 0, Mathf.Sin(t * 3) * 3), new Vector3(s, s, 1)) * Matrix4x4.Translate(-c);
+            banner.normal.textColor = new Color(.10f, .30f, .55f); GUI.Label(new Rect(r.x + 3, r.y + 3, r.width, r.height), "CLEAR!", banner);
+            banner.normal.textColor = new Color(1f, .85f, .25f); GUI.Label(r, "CLEAR!", banner);
+            GUI.matrix = m;
+        }
         void OnGUI()
         {
             float s = Screen.width / 420f;
@@ -138,9 +157,15 @@ namespace PopGrid
             string goalTxt = def.IsRescue ? $"pop the {def.T.Length} gold-ringed drops together" : "clear every drop";
             GUI.Label(new Rect(16, 44, W - 32, 22), $"moves {hist.Count}   3* <= {def.par}   2* <= {(def.next > 0 ? def.next.ToString() : "any")}   best {Stars(Progress.Stars(def.id))}", small);
             GUI.Label(new Rect(16, 64, W - 32, 22), done ? msg : goalTxt, small);
+            ClearBanner(W);
             if (remoteMsg != "") GUI.Label(new Rect(16, 84, W - 32, 22), "levels: " + remoteMsg, small);
 
-            float by = H - 150, bw = (W - 32 - 18) / 4f;
+            float by = H - 206, bw = (W - 32 - 18) / 4f;
+            // 연출 고르기 (검토용): 물 쏘기 4종, 클리어 3종, 클리어 미리보기
+            if (GUI.Button(new Rect(16, by, bw * 2 + 6, 48), "SHOT: " + FxView.ShotNames[(int)shotFx] + " >", btn)) { shotFx = (ShotFx)(((int)shotFx + 1) % 4); PlayerPrefs.SetInt("pg.shotfx", (int)shotFx); }
+            if (GUI.Button(new Rect(16 + (bw + 6) * 2, by, bw + 22, 48), FxView.ClearNames[(int)clearFx] + " >", btn)) { clearFx = (ClearFx)(((int)clearFx + 1) % 3); PlayerPrefs.SetInt("pg.clearfx", (int)clearFx); }
+            if (GUI.Button(new Rect(16 + (bw + 6) * 3 + 22, by, bw - 22, 48), "TEST", btn) && fx) { fx.PlayClear(Time.time, clearFx, 3); clearAt = Time.time; }
+            by += 56;
             if (GUI.Button(new Rect(16, by, bw, 48), "UNDO", btn)) Undo();
             if (GUI.Button(new Rect(16 + (bw + 6), by, bw, 48), "RESET", btn)) Reset();
             if (GUI.Button(new Rect(16 + (bw + 6) * 2, by, bw, 48), "HINT", btn)) Hint();
