@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Droplet
-  m_Shader: {fileID: 4800000, guid: b2c72f2d109f44593b9fdcd7ca8ffd3b, type: 3}
+  m_Name: Sunny
+  m_Shader: {fileID: 4800000, guid: dec306655da0648ae835bd8525c3652d, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -25,20 +25,8 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Alpha: 1
-    - _Hint: 0
-    - _Ice: 0
-    - _Level: 1
-    - _Plate: 1
-    - _Preview: 0
-    - _Seed: 0
-    - _Stretch: 0
-    - _T: 0
-    - _Target: 0
-    - _Wall: 0
-    - _Wobble: 0
-    m_Colors:
-    - _OwnTint: {r: 0, g: 0, b: 0, a: 0}
-    - _Tint: {r: 0.7, g: 0.86, b: 1, a: 1}
+    - _Aspect: 0.46153846
+    - _T: 5
+    m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -28,9 +28,11 @@ namespace PopGrid
             cam = Camera.main;
             repo.Load();
             index = FirstOpen();
-            bg = GameObject.CreatePrimitive(PrimitiveType.Quad).transform;
-            Destroy(bg.GetComponent<Collider>());
-            bg.GetComponent<MeshRenderer>().sharedMaterial = glassMaterial;
+            // 배경 사각형 (CreatePrimitive는 충돌체를 붙이는데 WebGL 빌드에서 물리 모듈이 빠질 수 있어 직접 만듦)
+            var bgGo = new GameObject("Background");
+            bgGo.AddComponent<MeshFilter>().sharedMesh = BoardView.SharedQuad;
+            bgGo.AddComponent<MeshRenderer>().sharedMaterial = glassMaterial;
+            bg = bgGo.transform;
             bg.position = new Vector3(0, 0, 10);
             LoadLevel();
             if (checkRemote) StartCoroutine(repo.CheckRemote(remoteBase, (ok, m) => remoteMsg = ok ? m + " (restart to apply)" : ""));
@@ -128,8 +130,8 @@ namespace PopGrid
             float W = 420, H = Screen.height / s;
             if (big == null)
             {
-                big = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft }; big.normal.textColor = new Color(.95f, .97f, 1f);
-                small = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleLeft, wordWrap = true }; small.normal.textColor = new Color(.75f, .82f, .92f);
+                big = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft }; big.normal.textColor = new Color(.13f, .25f, .14f);
+                small = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleLeft, wordWrap = true }; small.normal.textColor = new Color(.20f, .34f, .22f);
                 btn = new GUIStyle(GUI.skin.button) { fontSize = 16, fontStyle = FontStyle.Bold };
             }
             GUI.Label(new Rect(16, 14, W - 32, 30), $"{(rescue ? "RESCUE" : "STAGE")} {index + 1}/{Levels.Count}   ch.{def.chapter}", big);

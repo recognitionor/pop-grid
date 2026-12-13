@@ -28,15 +28,17 @@ namespace PopGrid.EditorTools
         [MenuItem("PopGrid/Build Scene")]
         public static void BuildScene()
         {
-            var drop = Mat("Droplet", "PopGrid/Droplet");
-            var glass = Mat("Glass", "PopGrid/Glass");
+            var pad = Mat("Pad", "PopGrid/Pad");
+            var blob = Mat("Blob", "PopGrid/Blob");
+            var liquid = Mat("Liquid", "PopGrid/Liquid");
+            var glass = Mat("Sunny", "PopGrid/Sunny");
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
             cam.orthographic = true; cam.orthographicSize = 5; cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(.06f, .07f, .11f); cam.transform.position = new Vector3(0, 0, -10);
+            cam.backgroundColor = new Color(.62f, .86f, .70f); cam.transform.position = new Vector3(0, 0, -10);
             var boardGo = new GameObject("Board");
-            var view = boardGo.AddComponent<BoardView>(); view.dropMaterial = drop;
+            var view = boardGo.AddComponent<BoardView>(); view.padMaterial = pad; view.blobMaterial = blob; view.liquidMaterial = liquid; view.mainCamera = cam;
             var ctl = new GameObject("Game").AddComponent<GameController>();
             ctl.view = view; ctl.glassMaterial = glass;
             Directory.CreateDirectory(Root + "/Scenes");
@@ -70,8 +72,8 @@ namespace PopGrid.EditorTools
             cam.orthographic = true;
 
             // 배경
-            var bg = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.DestroyImmediate(bg.GetComponent<Collider>());
-            bg.GetComponent<MeshRenderer>().sharedMaterial = ctl.glassMaterial; bg.transform.position = new Vector3(0, 0, 10);
+            var bg = new GameObject("Background"); bg.AddComponent<MeshFilter>().sharedMesh = BoardView.SharedQuad;
+            bg.AddComponent<MeshRenderer>().sharedMaterial = ctl.glassMaterial; bg.transform.position = new Vector3(0, 0, 10);
 
             void Setup(Board b, int[] T)
             {
@@ -85,7 +87,7 @@ namespace PopGrid.EditorTools
             void Snap(string name, float t)
             {
                 ctl.glassMaterial.SetFloat("_T", t);
-                view.Evaluate(t); cam.Render();
+                view.Evaluate(t); view.RenderLiquid(); cam.Render();
                 RenderTexture.active = rt;
                 var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
                 tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
@@ -99,7 +101,7 @@ namespace PopGrid.EditorTools
             Snap("00_states", 1f);
             var ch = b1.Tap(5);
             view.Play(ch, 2f);
-            foreach (var t in new[] { 0.00f, 0.06f, 0.12f, 0.20f, 0.28f, 0.36f, 0.48f, 0.70f, 1.00f })
+            foreach (var t in new[] { 0.00f, 0.05f, 0.10f, 0.18f, 0.26f, 0.34f, 0.42f, 0.52f, 0.62f, 0.75f, 1.20f })
                 Snap($"01_tap_{(int)(t * 1000):D4}ms", 2f + t);
             // 2) 미리보기(누르고 있는 상태) + 숫자 보기
             var b2 = new Board(4, new[] { 2, 3, 1, 0, 3, 3, 2, 1, 1, 2, 0, 0, 0, 1, 0, 3 }, null, null);
