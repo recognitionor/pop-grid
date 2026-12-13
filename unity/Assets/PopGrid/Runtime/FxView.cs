@@ -67,13 +67,15 @@ namespace PopGrid
         }
 
         const float DropperSize = 1.4f, DropperRest = 1.30f;
-        // 분무기 노즐 끝 (보드 로컬)
-        Vector2 BottlePos(Vector2 c) => c + new Vector2(1.05f, 0.95f);
-        const float BottleSize = 1.4f, BottleRot = -22f;
+        // 분무기: 누른 칸 바로 옆(위쪽)에서 노즐이 칸을 향함. 누른 칸이 판 오른쪽 절반이면 왼쪽에서 뒤집어 나옴.
+        const float BottleSize = 1.3f, BottleRot = -28f;
+        float Side(Vector2 c) => c.x > 0.01f ? -1f : 1f;                      // +1 = 칸 오른쪽에 분무기, -1 = 왼쪽
+        Vector2 BottlePos(Vector2 c) => c + new Vector2(Side(c) * 0.78f, 0.62f);
         Vector2 NozzleTip(Vector2 c)
         {
-            var local = new Vector2(-0.44f, 0.38f) * BottleSize * 0.5f;
-            return BottlePos(c) + (Vector2)(Quaternion.Euler(0, 0, BottleRot) * local);
+            float sd = Side(c);
+            var local = new Vector2(-0.44f * sd, 0.38f) * BottleSize * 0.5f;
+            return BottlePos(c) + (Vector2)(Quaternion.Euler(0, 0, BottleRot * sd) * local);
         }
 
         // ---------- 그림 (Fx 도형) ----------
@@ -98,8 +100,11 @@ namespace PopGrid
                     if (t > 0.65f) { shotOn = false; return; }
                     float appear = EaseOutBack(t / 0.09f), leave = Mathf.Clamp01((t - 0.42f) / 0.2f);
                     float squeeze = t < 0.09f ? 0 : t < 0.15f ? (t - 0.09f) / 0.06f : t < 0.30f ? 1 : Mathf.Clamp01(1 - (t - 0.30f) / 0.1f);
-                    Vector2 bp = BottlePos(c) + new Vector2(0.4f, 0.3f) * leave * leave;
-                    Draw(Shape.Bottle, bp, BottleSize * appear, new Color(1f, 0.58f, 0.62f), new Color(0.25f, 0.75f, 0.75f), 1 - leave, squeeze, BottleRot);
+                    float sd = Side(c);
+                    Vector2 bp = BottlePos(c) + new Vector2(0.4f * sd, 0.3f) * leave * leave;
+                    Draw(Shape.Bottle, bp, BottleSize * appear, new Color(1f, 0.58f, 0.62f), new Color(0.25f, 0.75f, 0.75f), 1 - leave, squeeze, BottleRot * sd, sd);
+                    // 조준 고리: 어느 칸에 뿌리는지
+                    if (t < 0.30f) { float u = t / 0.30f; Draw(Shape.Ring, c, 1.15f - 0.25f * u, new Color(1f, 0.85f, 0.4f), Color.white, 0.9f * (1 - u * u), 1.2f, 0, 1, 112); }
                     // 물안개 (흰 김)
                     Vector2 tip = NozzleTip(c);
                     for (int i = 0; i < 6; i++)
@@ -121,7 +126,7 @@ namespace PopGrid
                     Draw(Shape.Dropper, new Vector2(c.x, y), DropperSize, new Color(1f, 0.42f, 0.45f), Color.white, 1 - up, squeeze);
                     // 물결
                     float rt = t - Lead(ShotFx.Dropper);
-                    if (rt > 0 && rt < 0.35f) { float u = rt / 0.35f; Draw(Shape.Ring, c, 0.6f + 2.6f * u, Color.white, Color.white, (1 - u) * 0.9f, 1 - u, 0, 1, 118); }
+                    if (rt > 0 && rt < 0.35f) { float u = rt / 0.35f; Draw(Shape.Ring, c, 0.6f + 2.6f * u, new Color(0.85f, 0.95f, 1f), Color.white, (1 - u) * 0.9f, 1 - u, 0, 1, 118); }
                     break;
                 }
                 case ShotFx.Cloud:

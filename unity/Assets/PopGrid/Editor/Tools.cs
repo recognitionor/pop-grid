@@ -128,6 +128,19 @@ namespace PopGrid.EditorTools
                 for (int f = 0; f <= 16; f++) { float t = t0 + f * 0.05f; fx.Evaluate(t); Snap($"fx_shot{k}_{f:D2}", t); }
                 fx.StopAll();
             }
+            // 분무기: 여러 칸을 차례로 (왼쪽 위 → 오른쪽 → 아래)
+            {
+                var bs = new Board(4, new[] { 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1 }, null, null);
+                Setup(bs, null);
+                int[] seq = { 0, 7, 13, 10 }; float t0 = 30f; int fno = 0;
+                for (int q = 0; q < seq.Length; q++)
+                {
+                    float tq = t0 + q * 0.8f;
+                    var chs = bs.Tap(seq[q]); float lead = fx.PlayShot(seq[q], tq, ShotFx.Spray); view.Play(chs, tq + lead);
+                    for (int f = 0; f < 16; f++) { float t = tq + f * 0.05f; fx.Evaluate(t); Snap($"fx_spraywalk_{fno++:D3}", t); }
+                }
+                fx.StopAll();
+            }
             for (int k = 0; k < 3; k++)
             {
                 var bc = new Board(4); Setup(bc, null);

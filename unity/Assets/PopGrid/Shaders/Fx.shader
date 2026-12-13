@@ -88,7 +88,7 @@ Shader "PopGrid/Fx"
                 else if (s == 4)
                 {   // 물결 고리
                     float d = abs(length(p) - 0.85) - 0.06 * (0.4 + _P);
-                    col = float4(lerp(float3(0.75, 0.92, 1), float3(1, 1, 1), 0.4), (1 - smoothstep(-0.02, 0.03, d)) * 0.9);
+                    col = float4(_Color.rgb, (1 - smoothstep(-0.02, 0.03, d)) * 0.9);
                 }
                 else if (s == 5)
                 {   // 분무기 (오른쪽 아래에 몸통, 왼쪽으로 노즐). _P = 방아쇠 누름
