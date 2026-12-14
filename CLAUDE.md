@@ -104,6 +104,12 @@
 한 번에 돌리기: `DIST4=… LVCACHE=… bash verify/lvbuild.sh 풀파일`. 4×4 최소 수 표는 `verify/dist4.c`(pthread, 2분, 2GB — 저장소에 넣지 말 것, 스크래치에 생성).
 얼음 후보는 `pzi` 모드(넣었을 때 결과가 바뀌는 칸에만)로 만들어야 함 — 무작위 얼음은 84%가 장식용이었음.
 
+## 온라인 대전 서버 (server/, 2026-12-14)
+
+- Cloudflare Worker + Durable Objects (Player/Lobby/Room), https://pop-grid-server.recognitionor.workers.dev — `server/README.md`.
+- 사용자 결정: 상대가 없으면 **AI가 일반 유저인 척** 매칭(유저가 이긴 것처럼 느끼게) · 전적 = 승패무+최근 20판+Elo · 스킨 = 퍼즐 별 모으기로 해금 · 계정 = 기기별 익명 ID.
+- 서버가 판정(클라는 칸 번호만). AI 여부는 서버 밖으로 안 나감. 알람 1ms 조기 발화 대응(60ms 여유) 필요.
+
 ## Unity (unity/)
 
 - Unity 6000.3.0f1, Built-in RP, 명령줄(batchmode)로 장면 생성·테스트·스냅샷·WebGL 빌드 (`unity/README.md`). 라이선스는 이 Mac에서 batchmode 동작 확인됨.

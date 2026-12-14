@@ -128,6 +128,8 @@ namespace PopGrid
         static Data d;
         static Data D { get { if (d == null) { try { d = JsonUtility.FromJson<Data>(PlayerPrefs.GetString("pg.stars", "")) ?? new Data(); } catch { d = new Data(); } } return d; } }
         public static int Stars(string id) { int k = D.ids.IndexOf(id); return k < 0 ? 0 : D.stars[k]; }
+        /// <summary>모든 퍼즐에서 모은 최고 별의 합 (스킨 해금 기준)</summary>
+        public static int Total() { int n = 0; foreach (var x in D.stars) n += x; return n; }
         public static void Record(string id, int stars)
         {
             int k = D.ids.IndexOf(id);

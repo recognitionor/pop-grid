@@ -1,0 +1,299 @@
+// 물방울 대전 서버 (Cloudflare Worker + Durable Objects)
+//
+//  POST /register              → { id, token, nick, rating }        기기별 익명 계정 (닉네임은 생성만, 자유 입력 없음)
+//  GET  /me?id&token           → 프로필 + 전적 (승·패·무, 점수, 최근 20판)
+//  WS   /match?id&token        → 대기실. { type:"matched", room, opp } 를 받으면 닫고 방으로
+//  WS   /room/<room>?id&token  → 대전방. 서버가 모든 판정 (클라이언트는 누른 칸 번호만 보냄)
+//
+// 상대가 없으면 BOT_AFTER 초 뒤 AI가 일반 플레이어처럼 매칭됨 (닉네임·점수·생각 시간). AI 여부는 서버 안에만 있고 보내지 않음.
+import { DurableObject } from "cloudflare:workers";
+import { vsTap, aiMove, newBoard, count, TOTAL_MOVES, NC, nickname, eloDelta } from "./rules.js";
+
+export interface Env { LOBBY: DurableObjectNamespace<Lobby>; ROOM: DurableObjectNamespace<Room>; PLAYER: DurableObjectNamespace<Player>; }
+
+const ALARM_SLACK_MS = 60, TURN_MS = 15000, FIRST_TURN_MS = 20000, START_WAIT_MS = 10000, BOT_AFTER_MS = 7000, BOT_JITTER_MS = 2000, KEEP_ROOM_MS = 5 * 60000;
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", ...CORS } });
+
+async function sha256(s: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function randomId(n: number) { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join(""); }
+
+// ───────────────────────── 플레이어 ─────────────────────────
+type Recent = { at: number; opp: string; oppRating: number; me: number; them: number; result: "win" | "lose" | "draw"; delta: number };
+type Profile = { id: string; nick: string; rating: number; w: number; l: number; d: number; games: number; recent: Recent[] };
+
+export class Player extends DurableObject<Env> {
+  private async get<T>(k: string, def: T) { return ((await this.ctx.storage.get<T>(k)) ?? def) as T; }
+  async create(id: string, tokenHash: string, nick: string) {
+    if (await this.ctx.storage.get("tokenHash")) return false;
+    await this.ctx.storage.put({ id, tokenHash, nick, rating: 1000, w: 0, l: 0, d: 0, games: 0, recent: [], botLossStreak: 0 });
+    return true;
+  }
+  async verify(tokenHash: string): Promise<Profile | null> {
+    if ((await this.ctx.storage.get("tokenHash")) !== tokenHash) return null;
+    return this.profile();
+  }
+  async profile(): Promise<Profile> {
+    const m = await this.ctx.storage.get(["id", "nick", "rating", "w", "l", "d", "games", "recent"]);
+    return { id: m.get("id") as string, nick: m.get("nick") as string, rating: m.get("rating") as number, w: m.get("w") as number, l: m.get("l") as number, d: m.get("d") as number, games: m.get("games") as number, recent: (m.get("recent") as Recent[]) ?? [] };
+  }
+  /** AI 상대 세기: 처음엔 이기기 쉽게, 점수가 오를수록 대등하게. AI에게 연속으로 지면 한 단계 약하게. */
+  async botTuning(): Promise<{ level: number; slip: number }> {
+    const rating = await this.get("rating", 1000), games = await this.get("games", 0), streak = await this.get("botLossStreak", 0);
+    let level = 2, slip = 0.2;
+    if (games < 3) { level = 1; slip = 0.15; }
+    else if (rating < 950) { level = 1; slip = 0.1; }
+    else if (rating < 1050) { level = 2; slip = 0.30; }
+    else if (rating < 1150) { level = 2; slip = 0.18; }
+    else if (rating < 1300) { level = 2; slip = 0.08; }
+    else { level = 3; slip = 0.12; }
+    if (streak >= 2) { slip += 0.15; if (streak >= 3 && level > 1) level -= 1; }
+    return { level, slip: Math.min(slip, 0.5) };
+  }
+  async record(r: Recent, vsBot: boolean): Promise<number> {
+    const rating = (await this.get("rating", 1000)) + r.delta;
+    const key = r.result === "win" ? "w" : r.result === "lose" ? "l" : "d";
+    const recent = [r, ...(await this.get<Recent[]>("recent", []))].slice(0, 20);
+    const streak = vsBot ? (r.result === "lose" ? (await this.get("botLossStreak", 0)) + 1 : 0) : await this.get("botLossStreak", 0);
+    await this.ctx.storage.put({ rating, [key]: (await this.get(key, 0)) + 1, games: (await this.get("games", 0)) + 1, recent, botLossStreak: streak });
+    return rating;
+  }
+}
+
+async function auth(env: Env, url: URL): Promise<Profile | null> {
+  const id = url.searchParams.get("id") ?? "", token = url.searchParams.get("token") ?? "";
+  if (!/^[a-z0-9]{12}$/.test(id) || token.length < 16) return null;
+  return env.PLAYER.get(env.PLAYER.idFromName(id)).verify(await sha256(token));
+}
+
+// ───────────────────────── 대기실 ─────────────────────────
+type Waiting = { id: string; nick: string; rating: number; since: number; botAt: number };
+
+export class Lobby extends DurableObject<Env> {
+  async fetch(req: Request) {
+    const id = req.headers.get("x-id")!;
+    const prof = await this.env.PLAYER.get(this.env.PLAYER.idFromName(id)).profile();
+    const nick = prof.nick, rating = prof.rating;
+    for (const ws of this.ctx.getWebSockets(id)) { try { ws.close(4000, "다른 곳에서 접속"); } catch { } }
+    const pair = new WebSocketPair();
+    const now = Date.now();
+    const w: Waiting = { id, nick, rating, since: now, botAt: now + BOT_AFTER_MS + Math.random() * BOT_JITTER_MS };
+    this.ctx.acceptWebSocket(pair[1], [id]);
+    pair[1].serializeAttachment(w);
+    pair[1].send(JSON.stringify({ type: "searching" }));
+    await this.ctx.storage.setAlarm(now + 500);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+  async webSocketMessage() { }
+  async webSocketClose(ws: WebSocket) { try { ws.close(); } catch { } }
+
+  async alarm() {
+    const now = Date.now();
+    const socks = this.ctx.getWebSockets().filter(ws => ws.readyState === 1 && ws.deserializeAttachment());
+    const list = socks.map(ws => ({ ws, w: ws.deserializeAttachment() as Waiting })).sort((a, b) => a.w.since - b.w.since);
+    const used = new Set<WebSocket>();
+    for (const a of list) {
+      if (used.has(a.ws)) continue;
+      const win = 100 + 40 * ((now - a.w.since) / 1000);   // 기다릴수록 점수 차를 넓게
+      let best: typeof a | null = null;
+      for (const b of list) {
+        if (b === a || used.has(b.ws) || b.w.id === a.w.id) continue;
+        if (Math.abs(b.w.rating - a.w.rating) <= win && (!best || Math.abs(b.w.rating - a.w.rating) < Math.abs(best.w.rating - a.w.rating))) best = b;
+      }
+      if (best) {
+        used.add(a.ws); used.add(best.ws);
+        await this.makeRoom([a.w, best.w], [a.ws, best.ws]);
+      } else if (now >= a.w.botAt) {
+        used.add(a.ws);
+        const tune = await this.env.PLAYER.get(this.env.PLAYER.idFromName(a.w.id)).botTuning();
+        const bot = { id: "bot", nick: nickname(), rating: Math.max(600, Math.round(a.w.rating + (Math.random() * 120 - 60))), bot: true, level: tune.level, slip: tune.slip };
+        await this.makeRoom([a.w, bot], [a.ws]);
+      }
+    }
+    if (this.ctx.getWebSockets().some(ws => ws.readyState === 1 && !used.has(ws))) await this.ctx.storage.setAlarm(Date.now() + 500);
+  }
+
+  private async makeRoom(players: any[], socks: WebSocket[]) {
+    const rid = this.env.ROOM.newUniqueId();
+    const seats = players.map(p => ({ id: p.id, nick: p.nick, rating: p.rating, bot: !!p.bot, level: p.level ?? 0, slip: p.slip ?? 0 }));
+    await this.env.ROOM.get(rid).init(seats);
+    for (const ws of socks) {
+      const me = (ws.deserializeAttachment() as Waiting).id;
+      const opp = seats.find(s => s.id !== me)!;
+      ws.serializeAttachment(null);
+      ws.send(JSON.stringify({ type: "matched", room: rid.toString(), opp: { nick: opp.nick, rating: opp.rating } }));
+      try { ws.close(1000, "matched"); } catch { }
+    }
+  }
+}
+
+// ───────────────────────── 대전방 ─────────────────────────
+type Seat = { id: string; nick: string; rating: number; bot: boolean; level: number; slip: number };
+type RoomState = {
+  seats: Seat[]; v: number[]; own: number[]; turn: number; left: number; first: number;
+  started: boolean; ended: boolean; deadline: number; botAt: number; startBy: number; createdAt: number;
+  log: { by: number; cell: number; auto: boolean }[]; result?: any;
+};
+
+export class Room extends DurableObject<Env> {
+  st: RoomState | null = null;
+  private async load() { if (!this.st) this.st = (await this.ctx.storage.get<RoomState>("st")) ?? null; return this.st; }
+  private async save() { await this.ctx.storage.put("st", this.st); }
+
+  async init(seats: Seat[]) {
+    const { v, own } = newBoard();
+    const now = Date.now();
+    this.st = { seats, v, own, turn: 1, left: TOTAL_MOVES, first: Math.random() < 0.5 ? 1 : 2, started: false, ended: false, deadline: 0, botAt: 0, startBy: now + START_WAIT_MS, createdAt: now, log: [] };
+    this.st.turn = this.st.first;
+    await this.save();
+    await this.ctx.storage.setAlarm(this.st.startBy);
+  }
+
+  async fetch(req: Request) {
+    const st = await this.load();
+    const id = req.headers.get("x-id")!;
+    if (!st) return new Response("no room", { status: 404 });
+    const seat = st.seats.findIndex(s => s.id === id);
+    if (seat < 0) return new Response("not your room", { status: 403 });
+    for (const ws of this.ctx.getWebSockets(id)) { try { ws.close(4000, "다시 접속"); } catch { } }
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], [id]);
+    pair[1].serializeAttachment({ seat: seat + 1 });
+    pair[1].send(JSON.stringify(this.snapshot(seat + 1)));
+    if (!st.started && st.seats.every(s => s.bot || this.ctx.getWebSockets(s.id).length > 0)) await this.start();
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  private snapshot(you: number) {
+    const st = this.st!;
+    return {
+      type: st.ended ? "ended" : st.started ? "state" : "waiting", you,
+      players: st.seats.map(s => ({ nick: s.nick, rating: s.rating })),
+      v: st.v, own: st.own, turn: st.turn, left: st.left, first: st.first,
+      deadline: st.deadline, now: Date.now(), final: st.ended ? this.resultFor(you) : undefined,
+    };
+  }
+  private resultFor(you: number) { return this.st!.result?.[you - 1]; }
+  private broadcast(make: (seat: number) => any) {
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment() as { seat: number } | null; if (!a) continue;
+      try { ws.send(JSON.stringify(make(a.seat))); } catch { }
+    }
+  }
+
+  private async start() {
+    const st = this.st!; if (st.started) return;
+    st.started = true; st.deadline = Date.now() + FIRST_TURN_MS;
+    this.scheduleBot();
+    await this.save();
+    this.broadcast(seat => this.snapshot(seat));
+    await this.armAlarm();
+  }
+  private seatOf(turn: number) { return this.st!.seats[turn - 1]; }
+  private scheduleBot() {
+    const st = this.st!, s = this.seatOf(st.turn);
+    // 사람 같은 생각 시간: 보통 1~3.2초, 첫 수와 마지막 몇 수는 조금 더
+    st.botAt = s.bot ? Date.now() + 900 + Math.random() * 2300 + (st.left >= TOTAL_MOVES - 1 || st.left <= 3 ? 800 : 0) : 0;
+  }
+  private async armAlarm() {
+    const st = this.st!;
+    if (st.ended) { await this.ctx.storage.setAlarm(st.createdAt + KEEP_ROOM_MS + 60000); return; }
+    const next = st.started ? (st.botAt ? Math.min(st.botAt, st.deadline) : st.deadline) : st.startBy;
+    // 알람이 아주 조금 일찍 울릴 때 '지금'으로 다시 맞추면 한참 늦게 울리는 일이 있어 최소 간격을 둠
+    await this.ctx.storage.setAlarm(Math.max(next, Date.now() + 30));
+  }
+
+  async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
+    const st = await this.load(); if (!st || !st.started || st.ended) return;
+    const a = ws.deserializeAttachment() as { seat: number };
+    let m: any; try { m = JSON.parse(typeof msg === "string" ? msg : new TextDecoder().decode(msg)); } catch { return; }
+    if (m.type === "ping") { ws.send(JSON.stringify({ type: "pong", now: Date.now() })); return; }
+    if (m.type !== "move") return;
+    if (a.seat !== st.turn) { ws.send(JSON.stringify({ type: "reject", reason: "차례가 아니에요" })); return; }
+    const cell = m.cell | 0; if (cell < 0 || cell >= NC) return;
+    await this.play(cell, false);
+  }
+  async webSocketClose(ws: WebSocket) { try { ws.close(); } catch { } }
+
+  private async play(cell: number, auto: boolean) {
+    const st = this.st!;
+    const by = st.turn, last = st.left === 1;
+    const popped = vsTap(st.v, st.own, cell, by, last);
+    st.left--; st.log.push({ by, cell, auto });
+    if (st.left === 0) { await this.finish(cell, by, popped); return; }
+    st.turn = 3 - by; st.deadline = Date.now() + TURN_MS; this.scheduleBot();
+    await this.save();
+    this.broadcast(() => ({ type: "move", by, cell, auto, popped, v: st.v, own: st.own, turn: st.turn, left: st.left, deadline: st.deadline, now: Date.now() }));
+    await this.armAlarm();
+  }
+
+  private async finish(cell: number, by: number, popped: number[]) {
+    const st = this.st!; st.ended = true;
+    const sc = [count(st.own, 1), count(st.own, 2)];
+    const res: any[] = [];
+    for (let k = 0; k < 2; k++) {
+      const me = st.seats[k], op = st.seats[1 - k];
+      const score = sc[k] > sc[1 - k] ? 1 : sc[k] < sc[1 - k] ? 0 : 0.5;
+      const result = score === 1 ? "win" : score === 0 ? "lose" : "draw";
+      let delta = 0, rating = me.rating;
+      if (!me.bot) {
+        const prof = await this.env.PLAYER.get(this.env.PLAYER.idFromName(me.id)).profile();
+        delta = eloDelta(prof.rating, op.rating, score, prof.games);
+        rating = await this.env.PLAYER.get(this.env.PLAYER.idFromName(me.id)).record({ at: Date.now(), opp: op.nick, oppRating: op.rating, me: sc[k], them: sc[1 - k], result, delta }, op.bot);
+      }
+      res.push({ result, me: sc[k], them: sc[1 - k], delta, rating });
+    }
+    st.result = res;
+    await this.save();
+    this.broadcast(seat => ({ type: "move", by, cell, auto: false, popped, v: st.v, own: st.own, turn: 0, left: 0, deadline: 0, now: Date.now() }));
+    this.broadcast(seat => ({ type: "end", ...res[seat - 1] }));
+    await this.armAlarm();
+  }
+
+  async alarm() {
+    const st = await this.load(); if (!st) return;
+    const now = Date.now() + ALARM_SLACK_MS;   // 예정보다 살짝 일찍 울려도 처리
+    if (st.ended) { if (now > st.createdAt + KEEP_ROOM_MS) { for (const ws of this.ctx.getWebSockets()) { try { ws.close(1000, "끝"); } catch { } } await this.ctx.storage.deleteAll(); } return; }
+    if (!st.started) { if (now >= st.startBy) await this.start(); else await this.armAlarm(); return; }
+    const s = this.seatOf(st.turn);
+    if (s.bot && st.botAt && now >= st.botAt) {
+      await this.play(aiMove(st.v.slice(), st.own.slice(), st.turn, st.left, s.level, Math.random, s.slip), false);
+    } else if (now >= st.deadline) {
+      // 시간 초과: 대신 둠 (보통 컴퓨터)
+      await this.play(aiMove(st.v.slice(), st.own.slice(), st.turn, st.left, 2), true);
+    } else await this.armAlarm();
+  }
+}
+
+// ───────────────────────── 라우터 ─────────────────────────
+const ORIGINS = [/^https:\/\/([a-z0-9-]+\.)?pop-grid\.pages\.dev$/, /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/];
+function originOk(req: Request) { const o = req.headers.get("origin"); return !o || o === "null" || ORIGINS.some(r => r.test(o)); }
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+    if (!originOk(req)) return new Response("origin", { status: 403 });
+    if (url.pathname === "/register" && req.method === "POST") {
+      const id = randomId(12), token = randomId(32), nick = nickname();
+      await env.PLAYER.get(env.PLAYER.idFromName(id)).create(id, await sha256(token), nick);
+      return json({ id, token, nick, rating: 1000 });
+    }
+    if (url.pathname === "/me") {
+      const p = await auth(env, url); return p ? json(p) : json({ error: "auth" }, 401);
+    }
+    if (url.pathname === "/match" || url.pathname.startsWith("/room/")) {
+      if (req.headers.get("upgrade") !== "websocket") return new Response("websocket only", { status: 426 });
+      const p = await auth(env, url); if (!p) return new Response("auth", { status: 401 });
+      const h = new Headers(req.headers); h.set("x-id", p.id);   // 한글 닉네임은 헤더에 못 실으므로 각 DO가 Player에서 읽음
+      if (url.pathname === "/match") return env.LOBBY.get(env.LOBBY.idFromName("main")).fetch(new Request(req, { headers: h }));
+      let rid: DurableObjectId; try { rid = env.ROOM.idFromString(url.pathname.slice(6)); } catch { return new Response("room", { status: 404 }); }
+      return env.ROOM.get(rid).fetch(new Request(req, { headers: h }));
+    }
+    if (url.pathname === "/") return json({ ok: true, name: "pop-grid-server" });
+    return new Response("not found", { status: 404, headers: CORS });
+  },
+};

@@ -5,7 +5,8 @@ namespace PopGrid
 {
     public sealed partial class GameController
     {
-        enum Action { None, Stages, Settings, Guide, Retry, Undo, Hint, Next, Close, Tab, Page, Level, Ai, Sound, Numbers, Motion, Effects, EffectTab, ChooseFx, ApplyFx }
+        enum Action { None, Stages, Settings, Guide, Retry, Undo, Hint, Next, Close, Tab, Page, Level, Ai, Sound, Numbers, Motion, Effects, EffectTab, ChooseFx, ApplyFx,
+            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch }
         struct HitBox { public Action action; public int value; public Rect rect; }
         readonly List<HitBox> buttons = new List<HitBox>(32);
         HitBox pressed;
@@ -19,7 +20,7 @@ namespace PopGrid
         static readonly Color Ink = C(0x104e5d), Paper = C(0xfffbe5), Teal = C(0x087b7e),
             Lime = C(0x84d544), Gold = C(0xffb623), Blue = C(0x27b9ed), Coral = C(0xff7860),
             Shade = new Color(.01f,.16f,.22f,.32f), White = Color.white;
-        static readonly string[] Modes = { "판 비우기", "별 구출", "대전" };
+        static readonly string[] Modes = { "판 비우기", "별 구출", "같이 하기" };
         static readonly string[] Opponents = { "둘이서", "쉬움", "보통", "어려움" };
         static readonly string[] Values = { "0", "1", "2", "3" };
         static readonly string[] Adds = { "", "+1", "+2", "+3" };
@@ -52,7 +53,7 @@ namespace PopGrid
             view.transform.position = new Vector3((x-width*.5f)/pixels, (y-height*.5f)/pixels,0);
             bg.localScale = new Vector3(width/pixels,height/pixels,1);
             glassMaterial.SetFloat("_Aspect", (float)width/height);
-            glassMaterial.SetVector("_Tray", new Vector4(x/width,y/height,span*scale*1.04f,height));
+            glassMaterial.SetVector("_Tray", FullScreenPanel ? new Vector4(.5f,.5f,1,height) : new Vector4(x/width,y/height,span*scale*1.04f,height));
         }
 
         Rect Box(float x, float y, float w, float h) =>
@@ -137,8 +138,11 @@ namespace PopGrid
             if (Event.current.type != EventType.Repaint || board == null) return;
             label ??= new GUIStyle { alignment = TextAnchor.MiddleCenter, font = font, richText = false };
             buttons.Clear();
+            if (panel == Panel.Home) { HomeScreen(); ToastLine(H-36); return; }
+            if (panel == Panel.Matching) { MatchingScreen(); return; }
             if (panel == Panel.Effects) { EffectPicker(); return; }
-            if (panel != Panel.Result)
+            if (HomeBehind) HomeScreen();
+            else if (panel != Panel.Result)
             {
                 Header();
                 Badges();
@@ -158,13 +162,14 @@ namespace PopGrid
         {
             float extra = H-746;
             float y = 47 + extra*.19f;
-            Round(Action.Stages,grid,49,y);
+            Round(Action.Home,grid,49,y);
             Round(Action.Settings,gear,371,y);
-            Title(Versus ? "물방울 대전" : (mode == Mode.Rescue ? "별 구출 " : "스테이지 ") + (index+1),Center,y,36);
+            Title(Online ? "온라인 대전" : Versus ? (ai == 0 ? "둘이서 대전" : "연습 · " + Practice[(int)ai-1]) : (mode == Mode.Rescue ? "별 구출 " : "스테이지 ") + (index+1),Center,y,36);
             y = boardY-Side*.5f-67-extra*.1f;
             Shell(223,y,316,78,Paper,26);
             float bob = Quiet ? 0 : Mathf.Sin(Time.time*2.7f)*2 - 8*Mathf.Sin(Mathf.Clamp01((Time.time-tapAt)*3)*Mathf.PI);
             Pic(frog,71,y-10+bob,111,White);
+            if (Online) { OnlineCard(y); return; }
             if (Versus)
             {
                 Fill(179,y-13,91,31,BoardView.Pink);
@@ -225,6 +230,7 @@ namespace PopGrid
         string Tip()
         {
             if (view.Preview.Cell >= 0) return "주황은 터져요!  밖으로 밀면 취소";
+            if (Online) return done ? "대전이 끝났어요" : onlineLeft == 1 ? "마지막 수! 상대 땅은 중립이 돼요" : onlineTurn == mySeat ? "내 차례!  터뜨린 칸이 내 땅" : "상대 차례예요";
             if (Versus) return match.IsLastMove ? "마지막 수! 상대 땅은 중립이 돼요" : "터뜨린 칸이 내 땅이 돼요";
             if (hint != null) return (restarted && hintStep==0 ? "처음 판에서 다시 시작해요" : $"힌트 {hintStep+1}/{hint.Count}   주황색 칸을 눌러요");
             if (def.IsRescue) return "다른 칸이 함께 터지면 안 돼요";
@@ -254,9 +260,14 @@ namespace PopGrid
             Text("?",348,y,21,Ink);
             Button(Action.Guide,Center,y,332,path ? 61 : 44);
             y += 74 + (H-746)*.14f;
-            if (Versus)
+            if (Online)
             {
-                Pill(Action.Stages,"상대 선택",130,y,139,Paper);
+                Pill(Action.Home,"나가기",Center,y,170,Paper);
+                ToastLine(y-44);
+            }
+            else if (Versus)
+            {
+                Pill(Action.Together,"상대 선택",130,y,139,Paper);
                 Pill(Action.Retry,"새 대전",290,y,139,Gold);
             }
             else
@@ -271,19 +282,21 @@ namespace PopGrid
         {
             float y = H*.5f;
             Shell(Center,y,372,440,Paper);
-            string title = panel==Panel.Settings ? "설정" : panel==Panel.Guide ? "놀이 방법" : "게임 선택";
+            string title = panel==Panel.Settings ? "설정" : panel==Panel.Guide ? "놀이 방법" : panel==Panel.Together ? "같이 하기" : panel==Panel.Records ? "전적" : "게임 선택";
             Text(title,Center,y-178,31,Ink);
             if (panel==Panel.Stages) Stages(y);
+            else if (panel==Panel.Together) Together(y);
+            else if (panel==Panel.Records) Records(y);
             else if (panel==Panel.Settings)
             {
                 Toggle(Action.Sound,"효과음",sound.Enabled,y-108);
                 Toggle(Action.Numbers,"숫자 표시",showNumbers,y-44);
                 Toggle(Action.Motion,"움직임 줄이기",Quiet,y+20);
-                Pill(Action.Effects,"효과 고르기",128,y+95,146,Gold);
+                Pill(Action.Effects,"효과 스킨",128,y+95,146,Gold);
                 Pill(Action.Guide,"놀이 방법",292,y+95,146,Blue);
             }
             else Guide(y);
-            Pill(Action.Close,done ? "결과로" : "돌아가기",Center,y+168,208,Lime);
+            Pill(panel==Panel.Records ? Action.Together : Action.Close,done && !cameFromHome ? "결과로" : "돌아가기",Center,y+168,208,Lime);
         }
 
         void Toggle(Action action, string name, bool on, float y)
@@ -366,7 +379,8 @@ namespace PopGrid
             }
             Shell(Center,y,352,350,Paper);
             Pic(frog,Center,y-191,127,White);
-            if (Versus)
+            if (Online) OnlineResult(y);
+            else if (Versus)
             {
                 int a = board.CountOwn(1), b = board.CountOwn(2);
                 Text(a==b ? "무승부!" : a>b ? "분홍 승리!" : "민트 승리!",Center,y-90,36,Ink);
@@ -384,11 +398,25 @@ namespace PopGrid
                 }
                 Text($"{hist.Count}수로 성공   ·   최소 {def.par}수",Center,y+35,20,Teal);
             }
+            if (Online)
+            {
+                Pill(Action.Rematch,"한 판 더",Center,y+90,247,Lime);
+                Text("홈으로",Center,y+142,19,Ink);
+                Button(Action.Home,Center,y+142,160,44);
+                return;
+            }
             bool last = !Versus && index+1>=Levels.Count;
-            Pill(Versus ? Action.Retry : last ? Action.Stages : Action.Next,
-                 Versus ? "한 판 더" : last ? "게임 선택" : "다음 스테이지",Center,y+90,247,Lime);
-            Text(Versus ? "게임 선택" : "다시 하기",Center,y+142,19,Ink);
-            Button(Versus ? Action.Stages : Action.Retry,Center,y+142,160,44);
+            Pill(Versus ? Action.Retry : last ? Action.Home : Action.Next,
+                 Versus ? "한 판 더" : last ? "홈으로" : "다음 스테이지",Center,y+90,247,Lime);
+            Text(Versus ? "같이 하기" : "다시 하기",Center,y+142,19,Ink);
+            Button(Versus ? Action.Together : Action.Retry,Center,y+142,160,44);
+            if (!Versus && newSkins.Count > 0)
+            {   // 새 효과 획득
+                float by = y+205;
+                float dy = Button(Action.Effects,Center,by,336,52);
+                Shell(Center,by+dy,330,46,C(0xffd1dc),22);
+                Text("새 효과 획득!  " + string.Join(", ", newSkins) + "  ›",Center,by+dy,19,Ink);
+            }
         }
     }
 }

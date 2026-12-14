@@ -12,8 +12,8 @@ namespace PopGrid
         public string remoteBase = "https://pop-grid.pages.dev/levels";
         public bool checkRemote = true;
 
-        enum Mode { Puzzle, Rescue, Versus }
-        enum Panel { None, Stages, Settings, Guide, Result, Effects }
+        enum Mode { Puzzle, Rescue, Versus, Online }
+        enum Panel { None, Stages, Settings, Guide, Result, Effects, Home, Together, Matching, Records }
         Mode mode, tab;
         Panel panel;
         int index, page;
@@ -42,7 +42,7 @@ namespace PopGrid
             cam = Camera.main;
             repo.Load();
             sound = new PondAudio(gameObject);
-            effects = EffectChoice.Load();
+            effects = Skins.Sanitize(EffectChoice.Load(), Progress.Total());
             showNumbers = PlayerPrefs.GetInt("pg.numbers", 1) != 0;
             view.reducedMotion = PlayerPrefs.GetInt("pg.quiet", 0) != 0;
             ai = (AiLevel)Mathf.Clamp(PlayerPrefs.GetInt("pg.ai", 2), 0, 3);
@@ -53,8 +53,10 @@ namespace PopGrid
             bg = obj.transform;
             bg.position = new Vector3(0,0,10);
             InitHud();
+            InitOnline();
             index = FirstOpen(mode);
             LoadLevel();
+            Open(Panel.Home);
             if (checkRemote) StartCoroutine(repo.CheckRemote(remoteBase, (ok, message) => {
                 if (ok) Debug.Log(message);
             }));
@@ -84,6 +86,11 @@ namespace PopGrid
                 def = null;
                 aiAt = Time.time + .9f;
             }
+            else if (Online)
+            {
+                board = new Board(VersusGame.Size);   // 서버가 판을 보내 줌
+                def = null;
+            }
             else
             {
                 index = Mathf.Clamp(index, 0, Levels.Count - 1);
@@ -102,6 +109,8 @@ namespace PopGrid
                 CancelPress();
                 Fit();
             }
+            if (Online) UpdateOnline();
+            if (view.gameObject.activeSelf == FullScreenPanel) view.gameObject.SetActive(!FullScreenPanel);
             if (done && panel == Panel.None && now >= resultAt) Open(Panel.Result);
             if (!done && panel == Panel.None && Cpu && now >= aiAt) Tap(match.AiMove(ai));
             HandleInput();
@@ -129,7 +138,8 @@ namespace PopGrid
 
         void HandleInput()
         {
-            if (Input.GetKeyDown(KeyCode.Escape) && !done)
+            if (panel == Panel.Home && Input.GetMouseButtonDown(0) && Time.time - introAt < 1.6f) introAt -= 5;   // 오프닝 건너뛰기
+            if (Input.GetKeyDown(KeyCode.Escape) && !done && !FullScreenPanel)
             {
                 Open(panel == Panel.None || panel == Panel.Effects ? Panel.Settings : Panel.None);
                 return;
@@ -164,6 +174,7 @@ namespace PopGrid
 
         public void Tap(int i)
         {
+            if (OnlineTap(i)) return;
             if (done || panel != Panel.None || !board.CanTap(i)) return;
             bool goal = mode == Mode.Rescue && board.GoalTap(i, def.T);
             if (hint != null)
@@ -181,7 +192,10 @@ namespace PopGrid
             if (!Versus)
             {
                 earned = def.Stars(hist.Count);
+                int before = Progress.Total();
                 Progress.Record(def.id, earned);
+                newSkins = Skins.NewlyUnlocked(before, Progress.Total());
+                if (newSkins.Count > 0) skinBadge = true;
                 if (!Quiet) fx.PlayClear(impact + .32f, effects.Clear, earned);
             }
             resultAt = impact + (Quiet ? .15f : Versus ? .62f : .32f + FxView.ClearDuration(effects.Clear));
@@ -231,15 +245,19 @@ namespace PopGrid
             CancelPress();
             buttons.Clear();
             bool wasDemo = panel == Panel.Effects;
+            // 홈에서 연 메뉴는 닫으면 홈으로. 게임 화면/결과/매칭으로 가면 초기화
+            if (panel == Panel.Home && next != Panel.Home) cameFromHome = true;
+            else if (next == Panel.None || next == Panel.Result || next == Panel.Home || next == Panel.Matching) cameFromHome = false;
             panel = next;
             panelAt = Time.time;
             if (wasDemo) EndDemo();
             if (next == Panel.Effects) BeginDemo();
             if (next == Panel.Stages)
             {
-                tab = mode;
-                page = Versus ? 0 : index / 10;
+                tab = Versus || Online ? Mode.Puzzle : mode;
+                page = tab == mode ? index / 10 : FirstOpen(tab) / 10;
             }
+            Fit();
         }
 
         void Activate(HitBox hit)
@@ -253,9 +271,25 @@ namespace PopGrid
                 case Action.Stages: Open(Panel.Stages); break;
                 case Action.Settings: Open(Panel.Settings); break;
                 case Action.Guide: Open(Panel.Guide); break;
-                case Action.Close: Open(done ? Panel.Result : Panel.None); break;
+                case Action.Close: Open(cameFromHome ? Panel.Home : done ? Panel.Result : Panel.None); break;
+                case Action.Home:
+                    if (Online && !done)
+                    {
+                        if (Time.time - leaveAskAt < 2.5f) LeaveOnline();
+                        else { leaveAskAt = lockMsgAt = Time.time; lockMsg = "한 번 더 누르면 나가요 · 남은 수는 자동으로 둬요"; }
+                    }
+                    else if (Online) LeaveOnline();
+                    else { CancelPress(); fx.StopAll(); Open(Panel.Home); }
+                    break;
+                case Action.Play: mode = Mode.Puzzle; index = FirstOpen(mode); LoadLevel(); break;
+                case Action.PlayRescue: mode = Mode.Rescue; index = FirstOpen(mode); LoadLevel(); break;
+                case Action.Together: Open(Panel.Together); break;
+                case Action.Online: case Action.Rematch: StartOnline(); break;
+                case Action.CancelSearch: LeaveOnline(); break;
+                case Action.Records: Open(Panel.Records); StartCoroutine(net.Refresh()); break;
                 case Action.Next: index++; LoadLevel(); break;
                 case Action.Tab:
+                    if (value == (int)Mode.Versus) { Open(Panel.Together); break; }
                     tab = (Mode)value;
                     page = tab == Mode.Versus ? 0 : (mode == tab ? index : FirstOpen(tab))/10;
                     break;
@@ -267,13 +301,19 @@ namespace PopGrid
                     mode = Mode.Versus;
                     LoadLevel();
                     break;
-                case Action.Effects: Open(Panel.Effects); break;
+                case Action.Effects: skinBadge = false; Open(Panel.Effects); break;
                 case Action.EffectTab:
                     demoClear = value == 1;
                     if (Quiet) ResetDemo();
                     else PlayDemo(4, false);
                     break;
                 case Action.ChooseFx:
+                    if (!Skins.Unlocked(demoClear, value, Progress.Total()))
+                    {
+                        lockMsg = $"별 {Skins.Need(demoClear, value)}개를 모으면 열려요 (지금 {Progress.Total()}개)";
+                        lockMsgAt = Time.time;
+                        return;
+                    }
                     if (demoClear) draft.Clear = (ClearFx)value;
                     else draft.Shot = (ShotFx)value;
                     PlayDemo(4, true);
@@ -281,7 +321,7 @@ namespace PopGrid
                 case Action.ApplyFx:
                     effects = draft;
                     effects.Save();
-                    Open(Panel.None);
+                    Open(cameFromHome ? Panel.Home : Panel.None);
                     break;
                 case Action.Sound: sound.Enabled = !sound.Enabled; break;
                 case Action.Numbers:

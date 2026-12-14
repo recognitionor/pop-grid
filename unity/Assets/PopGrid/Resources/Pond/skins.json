@@ -1,0 +1,16 @@
+{
+ "about": "효과 스킨 해금 기준 = 퍼즐(판 비우기 + 별 구출)에서 모은 최고 별의 합 (최대 900). id는 FxView의 ShotFx / ClearFx 번호.",
+ "shot": [
+  { "id": 4, "stars": 0 },
+  { "id": 0, "stars": 12 },
+  { "id": 3, "stars": 35 },
+  { "id": 2, "stars": 70 },
+  { "id": 1, "stars": 120 },
+  { "id": 5, "stars": 190 }
+ ],
+ "clear": [
+  { "id": 0, "stars": 0 },
+  { "id": 1, "stars": 50 },
+  { "id": 2, "stars": 150 }
+ ]
+}

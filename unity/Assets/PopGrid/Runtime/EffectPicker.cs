@@ -114,7 +114,8 @@ namespace PopGrid
         void EffectPicker()
         {
             float y = boardY;
-            Title("효과 고르기",Center,y-278-(H-746)*.20f,33);
+            Title("효과 스킨",Center,y-278-(H-746)*.20f,33);
+            ToastLine(y+270);
             Pill(Action.EffectTab,"탭 효과",128,y-225,148,demoClear ? Paper : Gold,0);
             Pill(Action.EffectTab,"완료 효과",292,y-225,148,demoClear ? Gold : Paper,1);
             Fill(Center,y-177,270,32,Ink);
@@ -126,9 +127,16 @@ namespace PopGrid
                 int id = demoClear ? i : (int)ShotOrder[i];
                 string name = demoClear ? FxView.ClearNames[id] : FxView.ShotNames[id];
                 bool chosen = id == (demoClear ? (int)draft.Clear : (int)draft.Shot);
+                bool locked = !Skins.Unlocked(demoClear, id, Progress.Total());
                 float x = 90 + (i%3)*120;
                 float row = y+202+(demoClear ? 27 : (i/3)*58);
-                Pill(Action.ChooseFx,name,x,row,108,chosen ? Gold : Paper,id,19);
+                Pill(Action.ChooseFx,name,x,row,108,chosen ? Gold : locked ? C(0xc6d3cd) : Paper,id,19);
+                if (locked)
+                {   // 잠금: 필요한 별 개수
+                    Fill(x+42,row-18,46,22,Ink,11);
+                    Pic(star,x+30,row-18,15,White);
+                    Text(Skins.Need(demoClear,id).ToString(),x+49,row-18,13,White);
+                }
             }
 
             string summary = Quiet ? "움직임 줄이기 사용 중  /  게임 연출은 꺼져요" :

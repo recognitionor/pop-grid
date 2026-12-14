@@ -19,6 +19,9 @@ Unity 6000.3.0f1 · Built-in RP · 세로 화면 기준. `Assets/PopGrid/Scenes/
 | `Core/` | [규칙](../design/RULES.md), 솔버, 대전, 데이터 모델 |
 | `Runtime/LevelRepository.cs` | 내장 팩, 해시를 확인한 원격 캐시, ID별 최고 별 저장 |
 | `Runtime/GameController.cs` | 모드 전환, 입력, 기록, 대전 차례 |
+| `Runtime/Screens.cs` | 홈(오프닝)·같이 하기(온라인 대전·연습해보기·둘이서)·매칭·온라인 대전·전적 화면 |
+| `Runtime/Online.cs` | 익명 계정·프로필, 대기실/대전방 WebSocket (WebGL은 `Plugins/WebGL/PopGridSocket.jslib`, 그 외 .NET), 끊기면 재접속 |
+| `Runtime/Skins.cs` | 효과 스킨 해금 (퍼즐 최고 별 합계 기준, `Resources/Pond/skins.json`) |
 | `Runtime/PondHud.cs` | 안전 영역과 카메라 배치, 한글 HUD, 스테이지 선택, 도움말, 설정, 결과 |
 | `Runtime/BoardView.cs` | 미리보기, 각 칸의 변화, 물방울 밀도 렌더링 |
 | `Runtime/EffectPicker.cs` | 탭과 완료 효과 조합, 별도 연습판, 적용과 취소, 로컬 저장 |
@@ -43,3 +46,10 @@ python3 -m http.server 8369 --bind 127.0.0.1 --directory unity/Builds/WebGL
 ```
 
 [로컬 플레이](http://127.0.0.1:8369/)에서 HUD와 입력을 확인한다. Shots는 보드와 이펙트만 렌더링하며 런타임 HUD는 캡처하지 않는다. WebGL 출력 폴더와 Shots는 Git 추적에서 제외한다.
+
+## 온라인 · 스킨 (2026-12-14)
+
+- 첫 화면은 홈(오프닝 1.6초, 누르면 건너뜀): 퍼즐 이어하기 / 별 구출 / 같이 하기 / 효과 스킨, 닉네임·대전 점수·모은 별.
+- 같이 하기: **온라인 대전**(서버 `server/`, 상대가 없으면 AI가 일반 플레이어처럼 매칭) · **연습해보기** 쉬움/보통/어려움(점수 변동 없음) · 둘이서(한 기기) · 전적(승패무·점수·최근 기록).
+- 효과 스킨: 물결·꽃 피우기는 기본, 나머지는 퍼즐 별 합계로 해금 (분무기 12 · 스팀 35 · 비구름 70 · 스포이트 120 · 비눗방울 190 · 불꽃놀이 50 · 무지개 150). 클리어 결과에 "새 효과 획득!" 표시.
+- 계정은 기기에 저장(PlayerPrefs) → 앱을 지우면 새 계정.
