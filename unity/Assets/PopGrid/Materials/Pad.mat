@@ -28,6 +28,7 @@ Material:
     - _Hint: 0
     - _Ice: 0
     - _Preview: 0
+    - _Radius: 0
     - _Seed: 0
     - _T: 0
     - _Target: 0

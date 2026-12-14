@@ -12,6 +12,57 @@ namespace PopGrid.Tests
     public class RuntimeTests
     {
         [Test]
+        public void Effects_AllChoicesHaveLabelsAndValidTiming()
+        {
+            foreach (ShotFx shot in System.Enum.GetValues(typeof(ShotFx)))
+            foreach (ClearFx clear in System.Enum.GetValues(typeof(ClearFx)))
+            {
+                var choice = EffectChoice.FromIds((int)shot, (int)clear);
+                Assert.That(choice.Shot, Is.EqualTo(shot));
+                Assert.That(choice.Clear, Is.EqualTo(clear));
+                Assert.That(FxView.ShotNames[(int)shot], Is.Not.Empty);
+                Assert.That(FxView.ClearNames[(int)clear], Is.Not.Empty);
+                Assert.That(FxView.Lead(shot), Is.InRange(0f, .3f));
+                Assert.That(FxView.ClearDuration(clear), Is.GreaterThan(.5f));
+            }
+            var fallback = EffectChoice.FromIds(-1, 999);
+            Assert.That(fallback.Shot, Is.EqualTo(ShotFx.Ripple));
+            Assert.That(fallback.Clear, Is.EqualTo(ClearFx.Bloom));
+        }
+
+        [Test]
+        public void Preview_AllStages_MatchesTapWithoutChangingBoard()
+        {
+            var repo = new LevelRepository();
+            repo.LoadBundled();
+            var preview = new TapPreview();
+            foreach (var d in repo.Puzzle.Concat(repo.Rescue))
+            {
+                var board = d.ToBoard();
+                for (int i = 0; i < board.Count; i++)
+                {
+                    preview.Set(board, i);
+                    Assert.That(preview.Cell, Is.EqualTo(board.CanTap(i) ? i : -1), d.id);
+                    var after = board.Clone();
+                    if (board.CanTap(i))
+                    {
+                        foreach (var change in after.Tap(i))
+                        {
+                            Assert.That(preview[change.Cell], Is.EqualTo(change.Add), d.id);
+                            Assert.That(preview.WillPop(board, change.Cell), Is.EqualTo(change.Popped), d.id);
+                        }
+                    }
+                    for (int j=0; j<board.Count; j++)
+                        if (board.V[j]==after.V[j]) Assert.That(preview[j], Is.Zero, d.id);
+                }
+                preview.Set(board, -1);
+                Assert.That(Enumerable.Range(0,board.Count).All(j => preview[j]==0), Is.True);
+                CollectionAssert.AreEqual(d.v, board.V);
+                CollectionAssert.AreEqual(d.ice, board.Ice);
+            }
+        }
+
+        [Test]
         public void Hint_OffPathOnHardBoard_StaysWithinBudget()
         {
             var repo = new LevelRepository(); repo.LoadBundled();

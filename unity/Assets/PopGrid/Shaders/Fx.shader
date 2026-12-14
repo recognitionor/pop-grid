@@ -1,5 +1,5 @@
 // 연출용 도형 (만화풍: 채움 + 짙은 테두리). 사각형 uv -1..1 안에 _Shape에 따라 하나를 그림.
-// 0 김(부드러운 구름 조각)  1 구름  2 별  3 꽃  4 물결 고리  5 분무기  6 스포이트  7 무지개  8 반짝이
+// 0 김(부드러운 구름 조각)  1 구름  2 별  3 꽃  4 물결 고리  5 분무기  6 스포이트  7 무지개  8 반짝이  9 비눗방울  10 수증기
 // _P: 도형별 변수 (분무기·스포이트 = 누름 정도, 꽃 = 피어남, 무지개 = 그려진 비율, 물결 = 두께)
 Shader "PopGrid/Fx"
 {
@@ -104,8 +104,8 @@ Shader "PopGrid/Fx"
                     float liquid = sdBox(q - float2(0.22, -0.55), float2(0.22, 0.26), 0.10);   // 안에 든 물
                     col.rgb = lerp(col.rgb, float3(0.35, 0.72, 1.0), (1 - smoothstep(0.0, 0.02, liquid)) * 0.75);
                     col = over(col, ink(neck, float3(0.95, 0.95, 1.0), 0.06));
-                    col = over(col, ink(head, float3(1.0, 1.0, 1.0), 0.07));
-                    col = over(col, ink(nozzle, _Color2.rgb, 0.06));
+                    col = over(col, ink(head, lerp(float3(1,1,1), _Color2.rgb, smoothstep(.5,.2,q.y)), 0.05));
+                    col = over(col, ink(nozzle, _Color2.rgb, 0.035));
                     float shine = sdBox(q - float2(0.05, -0.30), float2(0.04, 0.26), 0.04);
                     col.rgb = lerp(col.rgb, float3(1, 1, 1), (1 - smoothstep(0.0, 0.02, shine)) * 0.6 * col.a);
                 }
@@ -129,10 +129,28 @@ Shader "PopGrid/Fx"
                     float reveal = step(p.x, -1 + 2.0 * saturate(_P));
                     if (band > 0 && band < 1 && p.y > -0.85)
                     {
-                        float k = floor(band * 6.0);
-                        float3 rc = k < 1 ? float3(0.62, 0.45, 0.95) : k < 2 ? float3(0.36, 0.55, 1.0) : k < 3 ? float3(0.35, 0.85, 0.95) : k < 4 ? float3(0.45, 0.88, 0.45) : k < 5 ? float3(1.0, 0.85, 0.30) : float3(1.0, 0.45, 0.40);
-                        col = float4(rc, 0.92 * reveal);
+                        float k = floor(band * 7.0);
+                        float3 rc = k < 1 ? float3(0.62, 0.45, 0.95) : k < 2 ? float3(0.36, 0.55, 1.0) : k < 3 ? float3(0.35, 0.85, 0.95) : k < 4 ? float3(0.45, 0.88, 0.45) : k < 5 ? float3(1.0, 0.92, 0.30) : k < 6 ? float3(1.0, 0.65, 0.16) : float3(1.0, 0.37, 0.43);
+                        col = float4(lerp(rc,1,.55*smoothstep(.91,1,band)), .98 * reveal);
                     }
+                }
+                else if (s == 9)
+                {   // 비눗막의 얇은 무지개 테두리와 두 개의 반사광
+                    float r = length(p);
+                    float aa = max(.01, fwidth(r));
+                    float3 film = .72 + .28*cos(3*p.y+2*p.x+_P+float3(0,2.1,4.2));
+                    float rim = smoothstep(.50,.88,r);
+                    float3 tint = lerp(film,1,smoothstep(.77,.87,r));
+                    float shine = 1-smoothstep(.07,.13,length(p-float2(-.18,.66)));
+                    shine += (1-smoothstep(.045,.10,abs(r-.66)))*(1-smoothstep(.16,.34,length(p-float2(-.5,.43))));
+                    col = float4(lerp(tint,1,saturate(shine)),saturate(.19+.75*rim+shine)*(1-smoothstep(.9-aa,.9+aa,r)));
+                }
+                else if (s == 10)
+                {   // 수증기는 위로 갈수록 가늘어지고 양옆으로 굽는다.
+                    float x = p.x - .36*sin(p.y*4.5-_P);
+                    float a = 1-smoothstep(.10,.53,abs(x)+.15*p.y);
+                    float fade = 1-smoothstep(.44,.96,abs(p.y));
+                    col = float4(lerp(float3(.44,.83,.95),1,a),saturate(a+.12)*fade);
                 }
                 else
                 {   // 반짝이: 4갈래 빛

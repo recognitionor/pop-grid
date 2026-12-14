@@ -32,9 +32,12 @@ namespace PopGrid.EditorTools
             var blob = Mat("Blob", "PopGrid/Blob");
             var liquid = Mat("Liquid", "PopGrid/Liquid");
             var glass = Mat("Sunny", "PopGrid/Sunny");
+            glass.mainTexture = Resources.Load<Texture2D>("Pond/Pond");
+            EditorUtility.SetDirty(glass);
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
+            camGo.AddComponent<AudioListener>();
             cam.orthographic = true; cam.orthographicSize = 5; cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(.62f, .86f, .70f); cam.transform.position = new Vector3(0, 0, -10);
             var boardGo = new GameObject("Board");
@@ -72,7 +75,8 @@ namespace PopGrid.EditorTools
             var rt = new RenderTexture(W, H, 24); cam.targetTexture = rt;
             cam.orthographic = true;
 
-            // 배경
+            // 에디터 캡처에서 재질 에셋에 마지막 프레임이 저장되지 않도록 복사한다.
+            ctl.glassMaterial = new Material(ctl.glassMaterial);
             var bg = new GameObject("Background"); bg.AddComponent<MeshFilter>().sharedMesh = BoardView.SharedQuad;
             bg.AddComponent<MeshRenderer>().sharedMaterial = ctl.glassMaterial; bg.transform.position = new Vector3(0, 0, 10);
 
@@ -84,6 +88,7 @@ namespace PopGrid.EditorTools
                 view.transform.position = new Vector3(0, cam.orthographicSize * .08f, 0);
                 float h = cam.orthographicSize * 2; bg.transform.localScale = new Vector3(h * aspect, h, 1);
                 ctl.glassMaterial.SetFloat("_Aspect", aspect);
+                ctl.glassMaterial.SetVector("_Tray", new Vector4(.5f, .54f, W*b.N / (b.N+1f) * 1.036f, H));
             }
             void Snap(string name, float t)
             {
@@ -104,10 +109,10 @@ namespace PopGrid.EditorTools
             view.Play(ch, 2f);
             foreach (var t in new[] { 0.00f, 0.05f, 0.10f, 0.18f, 0.26f, 0.34f, 0.42f, 0.52f, 0.62f, 0.75f, 1.20f })
                 Snap($"01_tap_{(int)(t * 1000):D4}ms", 2f + t);
-            // 2) 미리보기(누르고 있는 상태) + 숫자 보기
+            // 2) 미리보기 (숫자는 런타임 HUD에서 표시)
             var b2 = new Board(4, new[] { 2, 3, 1, 0, 3, 3, 2, 1, 1, 2, 0, 0, 0, 1, 0, 3 }, null, null);
-            Setup(b2, null); view.SetPreview(5); view.showNumbers = true; Snap("02_preview_numbers", 3f);
-            view.SetPreview(-1); view.showNumbers = false;
+            Setup(b2, null); view.SetPreview(5); Snap("02_preview", 3f);
+            view.SetPreview(-1);
             // 3) 구출: ★ 표시
             var b3 = new Board(4, new[] { 2, 3, 3, 1, 1, 2, 3, 0, 0, 2, 1, 2, 3, 0, 1, 1 }, null, null);
             Setup(b3, new[] { 1, 2, 6 }); Snap("03_rescue", 4f);
@@ -115,9 +120,9 @@ namespace PopGrid.EditorTools
             var b4 = new Board(5); for (int i = 0; i < 25; i++) { b4.V[i] = (i * 7) % 4; b4.Own[i] = i % 3; }
             Setup(b4, null); Snap("04_5x5_owners", 5f);
 
-            // 5) 물 쏘기 4종 · 클리어 3종 (검토용 프레임)
+            // 5) 물 쏘기 6종 · 클리어 3종 (검토용 프레임)
             var fx = Object.FindFirstObjectByType<FxView>();
-            for (int k = 0; k < 4; k++)
+            for (int k = 0; k < FxView.ShotNames.Length; k++)
             {
                 var bs = new Board(4, new[] { 1, 2, 0, 1, 2, 3, 1, 0, 0, 2, 3, 1, 1, 0, 2, 0 }, null, null);
                 Setup(bs, null);
@@ -150,7 +155,15 @@ namespace PopGrid.EditorTools
             }
 
             cam.targetTexture = null; RenderTexture.active = null;
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(ctl.glassMaterial);
             Debug.Log("[PopGrid] shots saved to " + outDir);
+        }
+
+        public static void CheckArt()
+        {
+            BuildScene();
+            Shots();
         }
 
         public static void BuildWebGL()

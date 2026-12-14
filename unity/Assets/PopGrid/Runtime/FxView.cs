@@ -1,11 +1,11 @@
-// 물 쏘기·클리어 연출 (검토용으로 여러 안). 그림은 Fx 셰이더 도형, 물은 BoardView의 물(메타볼)로 그려서 기존 물방울과 합쳐짐.
+// 탭·클리어 연출. 그림은 Fx 셰이더 도형, 물은 BoardView의 물(메타볼)로 그려서 기존 물방울과 합쳐짐.
 // 모든 위치는 보드 로컬 좌표(칸 간격 1). Evaluate(now)는 시작 시각과 now만으로 그림이 정해짐 (스크린샷 검증용).
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace PopGrid
 {
-    public enum ShotFx { Spray = 0, Dropper = 1, Cloud = 2, Steam = 3 }
+    public enum ShotFx { Spray = 0, Dropper = 1, Cloud = 2, Steam = 3, Ripple = 4, Bubbles = 5 }
     public enum ClearFx { Bloom = 0, Fireworks = 1, Rainbow = 2 }
 
     public sealed class FxView : MonoBehaviour
@@ -13,10 +13,10 @@ namespace PopGrid
         public BoardView view;
         public Material fxMaterial;
 
-        public static readonly string[] ShotNames = { "SPRAY", "DROPPER", "CLOUD", "STEAM" };
-        public static readonly string[] ClearNames = { "BLOOM", "FIREWORKS", "RAINBOW" };
+        public static readonly string[] ShotNames = { "분무기", "스포이트", "비구름", "스팀", "물결", "비눗방울" };
+        public static readonly string[] ClearNames = { "꽃 피우기", "불꽃놀이", "무지개" };
 
-        enum Shape { Puff = 0, Cloud = 1, Star = 2, Flower = 3, Ring = 4, Bottle = 5, Dropper = 6, Rainbow = 7, Sparkle = 8 }
+        enum Shape { Puff = 0, Cloud = 1, Star = 2, Flower = 3, Ring = 4, Bottle = 5, Dropper = 6, Rainbow = 7, Sparkle = 8, Bubble = 9, Vapor = 10 }
 
         bool shotOn; ShotFx shotKind; int shotCell; float shotStart;
         bool clearOn; ClearFx clearKind; float clearStart; int clearStars;
@@ -32,14 +32,30 @@ namespace PopGrid
             Hook(); shotOn = true; shotKind = kind; shotCell = cell; shotStart = now;
             return Lead(kind);
         }
-        public static float Lead(ShotFx k) => k == ShotFx.Spray ? 0.22f : k == ShotFx.Dropper ? 0.30f : k == ShotFx.Cloud ? 0.30f : 0.16f;
+        public static float Lead(ShotFx k) => k switch
+        {
+            ShotFx.Spray => .22f,
+            ShotFx.Dropper => .30f,
+            ShotFx.Cloud => .23f,
+            ShotFx.Steam => .16f,
+            ShotFx.Bubbles => .12f,
+            _ => 0f
+        };
+
+        // 결과창이 연출의 절정을 가리지 않게 한다.
+        public static float ClearDuration(ClearFx kind) => kind switch
+        {
+            ClearFx.Fireworks => 1.88f,
+            ClearFx.Rainbow => 1.30f,
+            _ => .85f
+        };
 
         public void PlayClear(float start, ClearFx kind, int stars) { Hook(); clearOn = true; clearKind = kind; clearStart = start; clearStars = stars; }
         public void StopAll() { shotOn = false; clearOn = false; }
 
         bool hooked;
         void Hook() { if (!hooked && view) { view.ExtraLiquid += Liquid; hooked = true; } }
-        void OnDestroy() { if (hooked && view) view.ExtraLiquid -= Liquid; }
+        void OnDestroy() { if (hooked && view) view.ExtraLiquid -= Liquid; if (root) Destroy(root.gameObject); }
 
         // ---------- 도우미 ----------
         static float EaseOutBack(float u) { u = Mathf.Clamp01(u); const float c1 = 1.70158f, c3 = c1 + 1; float x = u - 1; return 1 + c3 * x * x * x + c1 * x * x; }
@@ -66,9 +82,14 @@ namespace PopGrid
             r.SetPropertyBlock(mpb);
         }
 
-        const float DropperSize = 1.4f, DropperRest = 1.30f;
+        const float DropperSize = 1.26f, DropperRest = 1.06f;
+        bool TopRow => shotCell < view.Size;
+        // 맨 위 줄에서는 도구를 판 안쪽으로 기울여 목표 안내와 겹치지 않게 한다.
+        float DropperAngle(Vector2 c) => -Side(c) * (TopRow ? 74f : 26f);
+        Vector2 DropperAxis(Vector2 c) => Quaternion.Euler(0,0,DropperAngle(c)) * Vector3.up;
+        Vector2 CloudOffset(Vector2 c) => TopRow ? new Vector2(.72f*Side(c),.30f) : new Vector2(0,1.04f);
         // 분무기: 누른 칸 바로 옆(위쪽)에서 노즐이 칸을 향함. 누른 칸이 판 오른쪽 절반이면 왼쪽에서 뒤집어 나옴.
-        const float BottleSize = 1.3f, BottleRot = -28f;
+        const float BottleSize = 1.3f, BottleRot = 53f;
         float Side(Vector2 c) => c.x > 0.01f ? -1f : 1f;                      // +1 = 칸 오른쪽에 분무기, -1 = 왼쪽
         Vector2 BottlePos(Vector2 c) => c + new Vector2(Side(c) * 0.78f, 0.62f);
         Vector2 NozzleTip(Vector2 c)
@@ -95,6 +116,19 @@ namespace PopGrid
             float t = now - shotStart; Vector2 c = Cell(shotCell);
             switch (shotKind)
             {
+                case ShotFx.Ripple:
+                {
+                    if (t > .34f) { shotOn = false; return; }
+                    float u = t / .34f;
+                    Draw(Shape.Ring, c, .38f + 2.3f*u, Color.white, Color.white, 1-u, 1-u);
+                    for (int j = 0; j < 6; j++)
+                    {
+                        float angle = j * Mathf.PI / 3 + .3f;
+                        var p = c + new Vector2(Mathf.Cos(angle),Mathf.Sin(angle)) * (.16f + u*.72f);
+                        Draw(Shape.Sparkle, p, .32f*Mathf.Sin(u*Mathf.PI), j%2==0 ? Gold : Color.white, Color.white, 1-u*u);
+                    }
+                    break;
+                }
                 case ShotFx.Spray:
                 {
                     if (t > 0.65f) { shotOn = false; return; }
@@ -102,7 +136,7 @@ namespace PopGrid
                     float squeeze = t < 0.09f ? 0 : t < 0.15f ? (t - 0.09f) / 0.06f : t < 0.30f ? 1 : Mathf.Clamp01(1 - (t - 0.30f) / 0.1f);
                     float sd = Side(c);
                     Vector2 bp = BottlePos(c) + new Vector2(0.4f * sd, 0.3f) * leave * leave;
-                    Draw(Shape.Bottle, bp, BottleSize * appear, new Color(1f, 0.58f, 0.62f), new Color(0.25f, 0.75f, 0.75f), 1 - leave, squeeze, BottleRot * sd, sd);
+                    Draw(Shape.Bottle, bp, BottleSize * appear, new Color(1f, 0.43f, 0.48f), new Color(0.09f, 0.77f, 0.81f), 1 - leave, squeeze, BottleRot * sd, sd);
                     // 조준 고리: 어느 칸에 뿌리는지
                     if (t < 0.30f) { float u = t / 0.30f; Draw(Shape.Ring, c, 1.15f - 0.25f * u, new Color(1f, 0.85f, 0.4f), Color.white, 0.9f * (1 - u * u), 1.2f, 0, 1, 112); }
                     // 물안개 (흰 김)
@@ -121,9 +155,9 @@ namespace PopGrid
                 {
                     if (t > 0.70f) { shotOn = false; return; }
                     float down = 1 - Mathf.Pow(1 - Mathf.Clamp01(t / 0.13f), 3), up = Mathf.Clamp01((t - 0.38f) / 0.25f);
-                    float y = Mathf.Lerp(c.y + 3.0f, c.y + DropperRest, down) + up * up * 2.0f;
+                    var pos = c + DropperAxis(c)*(DropperRest+.18f*(1-down+up));
                     float squeeze = t < 0.13f ? 0 : t < 0.20f ? (t - 0.13f) / 0.07f : Mathf.Clamp01(1 - (t - 0.24f) / 0.1f);
-                    Draw(Shape.Dropper, new Vector2(c.x, y), DropperSize, new Color(1f, 0.42f, 0.45f), Color.white, 1 - up, squeeze);
+                    Draw(Shape.Dropper, pos, DropperSize*down, new Color(1f, 0.42f, 0.45f), Color.white, 1 - up, squeeze, DropperAngle(c));
                     // 물결
                     float rt = t - Lead(ShotFx.Dropper);
                     if (rt > 0 && rt < 0.35f) { float u = rt / 0.35f; Draw(Shape.Ring, c, 0.6f + 2.6f * u, new Color(0.85f, 0.95f, 1f), Color.white, (1 - u) * 0.9f, 1 - u, 0, 1, 118); }
@@ -134,19 +168,48 @@ namespace PopGrid
                     if (t > 0.85f) { shotOn = false; return; }
                     float pop = EaseOutBack(t / 0.12f), fade = Mathf.Clamp01((t - 0.55f) / 0.3f);
                     float bob = Mathf.Sin(t * 18f) * 0.03f;
-                    Draw(Shape.Cloud, c + new Vector2(0, 1.10f + bob + fade * 0.4f), 1.25f * pop, new Color(0.86f, 0.92f, 1f), Color.white, 1 - fade, 0, 0, 1.25f);
+                    Draw(Shape.Cloud, c + CloudOffset(c) + Vector2.up*(bob + fade * .14f), (TopRow ? 1.02f : 1.25f) * pop, new Color(0.86f, 0.92f, 1f), Color.white, 1 - fade, 0, 0, 1.25f);
                     break;
                 }
                 case ShotFx.Steam:
                 {
-                    if (t > 0.6f) { shotOn = false; return; }
-                    for (int i = 0; i < 10; i++)
+                    if (t > .72f) { shotOn = false; return; }
+                    for (int k = -1; k <= 1; k++)
                     {
-                        float ti = t - i * 0.008f; if (ti < 0 || ti > 0.45f) continue;
-                        float u = ti / 0.45f, ang = i * 36f + H(i) * 20f;
-                        Vector2 d = new Vector2(Mathf.Cos(ang * Mathf.Deg2Rad), Mathf.Sin(ang * Mathf.Deg2Rad));
-                        Vector2 pos = c + d * (0.15f + 1.05f * (1 - (1 - u) * (1 - u))) + new Vector2(0, 0.35f * u);
-                        Draw(Shape.Puff, pos, 0.36f + 0.75f * u, Steam, Color.white, 0.95f * (1 - u * u), 0, 0, 1, 125);
+                        float u = Mathf.Clamp01((t - .065f*Mathf.Abs(k))/.61f);
+                        float fade = Mathf.Sin(u*Mathf.PI);
+                        Vector2 p = c + new Vector2(k*(.22f+.24f*u), .14f+u*.87f);
+                        Draw(Shape.Vapor, p, .74f+.68f*u, Steam, Color.white, fade, u*6+k, -k*11, .36f, 128);
+                    }
+                    for (int i = 0; i < 9; i++)
+                    {
+                        float u = Mathf.Clamp01((t - i*.012f)/.48f);
+                        float angle = i * 2.4f;
+                        var d = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)*.58f);
+                        Vector2 p = c + d*(.13f+u*.71f) + Vector2.up*(u*u*.63f);
+                        Draw(Shape.Puff,p,.28f+.72f*u,Steam,Color.white,.92f*(1-u*u));
+                    }
+                    break;
+                }
+                case ShotFx.Bubbles:
+                {
+                    if (t > .84f) { shotOn = false; return; }
+                    for (int k = 0; k < 9; k++)
+                    {
+                        float u = (t-.018f*k)/(.49f+.18f*H(k+1));
+                        if (u < 0 || u >= 1) continue;
+                        float angle = k*2.4f;
+                        var dir = new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
+                        var pos = c + dir*(.14f+u*(1.54f-.75f*u)) +
+                            new Vector2(.07f*Mathf.Sin(u*9+k),.93f*u*u);
+                        float size = (.23f+.29f*H(k+10))*EaseOutBack(u*4);
+                        if (u<.82f) Draw(Shape.Bubble,pos,size,Color.white,Color.white,1,angle);
+                        else
+                        {
+                            float v = (u-.82f)/.18f;
+                            Draw(Shape.Ring,pos,size*(1+v),Color.white,Color.white,1-v,.6f);
+                            Draw(Shape.Sparkle,pos,size*(1-v),Gold,Color.white);
+                        }
                     }
                     break;
                 }
@@ -177,13 +240,16 @@ namespace PopGrid
                 }
                 case ShotFx.Dropper:
                 {
-                    float y = c.y + DropperRest - 0.41f * DropperSize;   // 스포이트 끝
-                    if (t > 0.13f && t < 0.22f) view.AddBlob(new Vector2(c.x, y - 0.02f), Mathf.Lerp(0.02f, 0.11f, (t - 0.13f) / 0.09f));
-                    else if (t >= 0.22f && t < Lead(ShotFx.Dropper))
+                    Vector2 axis = DropperAxis(c);
+                    Vector2 tip = c + axis*(DropperRest-.41f*DropperSize);
+                    if (t > .13f && t < .22f)
+                        view.AddBlob(tip, Mathf.Lerp(.02f,.11f,(t-.13f)/.09f));
+                    else if (t >= .22f && t < Lead(ShotFx.Dropper))
                     {
-                        float u = (t - 0.22f) / (Lead(ShotFx.Dropper) - 0.22f);
-                        float yy = Mathf.Lerp(y, c.y, u * u);
-                        view.AddBlob(new Vector2(c.x, yy), 0.11f); view.AddBlob(new Vector2(c.x, yy + 0.09f), 0.06f);
+                        float u = (t-.22f)/(Lead(ShotFx.Dropper)-.22f);
+                        var p = Vector2.Lerp(tip,c,u*u);
+                        view.AddBlob(p,.11f);
+                        view.AddBlob(p+axis*.09f,.06f);
                     }
                     break;
                 }
@@ -192,11 +258,14 @@ namespace PopGrid
                     for (int i = 0; i < 16; i++)
                     {
                         float t0 = 0.10f + i * 0.014f, ti = t - t0; if (ti < 0) continue;
-                        float x = c.x + (H(i * 3.1f) - 0.5f) * 2.0f * (0.35f + 0.65f * H(i * 7.7f));
-                        float ty = c.y + (H(i * 5.3f) - 0.5f) * 1.8f;
-                        float y = c.y + 0.75f - 7.5f * ti;
-                        if (y < ty) continue;
-                        view.AddBlob(new Vector2(x, y), 0.045f); view.AddBlob(new Vector2(x, y + 0.07f), 0.03f);
+                        float u = ti / .15f;
+                        if (u > 1) continue;
+                        Vector2 from = c + CloudOffset(c) - Vector2.up*.21f;
+                        Vector2 dest = c + Vector2.down*(H(i*5.3f)-.3f)*.87f;
+                        Vector2 p = Vector2.Lerp(from,dest,u);
+                        p.x += (H(i*3.1f)-.5f)*(TopRow ? .56f : 1.04f);
+                        view.AddBlob(p,.045f);
+                        view.AddBlob(p+(from-dest).normalized*.063f,.025f);
                     }
                     break;
                 }
@@ -223,7 +292,7 @@ namespace PopGrid
             float t = now - clearStart; if (t < 0) return;
             int N = view.Size; float top = N * 0.5f + 0.95f;
             // 공통: 별 개수만큼 금별이 하나씩 퐁퐁
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < 3 && !Application.isPlaying; k++)
             {
                 float tk = t - 0.25f - k * 0.28f; if (tk < 0) continue;
                 bool earned = k < clearStars;
@@ -257,7 +326,13 @@ namespace PopGrid
                 case ClearFx.Rainbow:
                 {
                     float rev = Mathf.Clamp01(t / 0.7f);
-                    Draw(Shape.Rainbow, new Vector2(0, N * 0.5f + 0.2f), N + 3.4f, Color.white, Color.white, 0.95f, rev, 0, 1, -5);
+                    Draw(Shape.Rainbow, new Vector2(0, N*.18f), N*.92f, Color.white, Color.white, 1, rev, 0, 1, 110);
+                    for (int j=0; j<2; j++)
+                    {
+                        float u = EaseOutBack((t-.52f*j)/.28f);
+                        Vector2 end = new Vector2((j==0 ? -1 : 1)*N*.33f, -N*.20f+.03f*Mathf.Sin(t*6+j));
+                        Draw(Shape.Cloud, end, N*.38f*u, Steam, Color.white);
+                    }
                     for (int j = 0; j < 14; j++)
                     {
                         float tj = t - 0.3f - j * 0.08f; if (tj < 0) continue;
