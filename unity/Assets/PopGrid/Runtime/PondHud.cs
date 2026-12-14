@@ -6,7 +6,7 @@ namespace PopGrid
     public sealed partial class GameController
     {
         enum Action { None, Stages, Settings, Guide, Retry, Undo, Hint, Next, Close, Tab, Page, Level, Ai, Sound, Numbers, Motion, Effects, EffectTab, ChooseFx, ApplyFx,
-            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch, Music, Rank, RankTab, Goals }
+            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch, Music, Rank, RankTab, Goals, StageRank, StageTab }
         struct HitBox { public Action action; public int value; public Rect rect; }
         readonly List<HitBox> buttons = new List<HitBox>(32);
         HitBox pressed;
@@ -283,13 +283,14 @@ namespace PopGrid
         {
             float y = H*.5f;
             Shell(Center,y,372,440,Paper);
-            string title = panel==Panel.Settings ? "설정" : panel==Panel.Guide ? "놀이 방법" : panel==Panel.Together ? "같이 하기" : panel==Panel.Records ? "전적" : panel==Panel.Rank ? "랭킹" : panel==Panel.Goals ? "도전 과제" : "스테이지 선택";
+            string title = panel==Panel.Settings ? "설정" : panel==Panel.Guide ? "놀이 방법" : panel==Panel.Together ? "같이 하기" : panel==Panel.Records ? "전적" : panel==Panel.Rank ? "랭킹" : panel==Panel.Goals ? "도전 과제" : panel==Panel.StageRank ? StageName(index) + " 랭킹" : "스테이지 선택";
             Text(title,Center,y-178,31,Ink);
             if (panel==Panel.Stages) Stages(y);
             else if (panel==Panel.Together) Together(y);
             else if (panel==Panel.Records) Records(y);
             else if (panel==Panel.Rank) RankPanel(y);
             else if (panel==Panel.Goals) GoalsPanel(y);
+            else if (panel==Panel.StageRank) StageRankPanel(y);
             else if (panel==Panel.Settings)
             {
                 Toggle(Action.Sound,"효과음",sound.Enabled,y-122);

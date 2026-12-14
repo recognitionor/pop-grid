@@ -13,7 +13,7 @@ namespace PopGrid
         public bool checkRemote = true;
 
         enum Mode { Puzzle, Rescue, Versus, Online }
-        enum Panel { None, Stages, Settings, Guide, Result, Effects, Home, Together, Matching, Records, Rank, Goals }
+        enum Panel { None, Stages, Settings, Guide, Result, Effects, Home, Together, Matching, Records, Rank, Goals, StageRank }
         Mode mode, tab;
         Panel panel;
         int index, page;
@@ -74,7 +74,7 @@ namespace PopGrid
             Open(Panel.None);
             done = false;
             earned = 0;
-            hist.Clear(); moves.Clear(); clearInfo = null; newGoals.Clear(); newSkins.Clear();
+            hist.Clear(); moves.Clear(); clearInfo = null; newGoals.Clear(); newSkins.Clear(); firstTapAt = -1; nineFinish = false; improved = 0;
             ClearHint();
             fx.StopAll();
             sound.Stop();
@@ -182,7 +182,7 @@ namespace PopGrid
                 if (hint[hintStep] == i && ++hintStep < hint.Count) view.SetHint(hint[hintStep]);
                 else ClearHint();
             }
-            if (!Versus) { hist.Push(board.Clone()); moves.Add(i); }
+            if (!Versus) { hist.Push(board.Clone()); moves.Add(i); if (firstTapAt < 0) firstTapAt = Time.time; }
             var changes = Versus ? match.Play(i) : board.Tap(i);
             tapAt = Time.time;
             float impact = PlayTap(i, changes, effects.Shot, true);
@@ -196,6 +196,10 @@ namespace PopGrid
                 Progress.Record(def.id, earned);
                 newSkins = Skins.NewlyUnlocked(before, Progress.Total());
                 if (newSkins.Count > 0) skinBadge = true;
+                // 마지막 탭에 9칸이 한꺼번에 터지면 '한 방 마무리' (안쪽 칸에서만 가능)
+                nineFinish = !def.IsRescue && changes.FindAll(c => c.Popped).Count == 9;
+                int prev = Progress.RecordMoves(def.id, hist.Count, nineFinish);
+                improved = prev > hist.Count ? prev - hist.Count : 0;
                 CheckGoals();
                 SubmitClear();
                 if (!Quiet) fx.PlayClear(impact + .32f, effects.Clear, earned);
@@ -288,6 +292,8 @@ namespace PopGrid
                 case Action.Together: Open(Panel.Together); break;
                 case Action.Rank: Open(Panel.Rank); StartCoroutine(net.FetchRank()); break;
                 case Action.RankTab: rankTab = value; break;
+                case Action.StageRank: stageTab = 0; Open(Panel.StageRank); if (def != null) StartCoroutine(net.FetchStage(def.id)); break;
+                case Action.StageTab: stageTab = value; break;
                 case Action.Goals: goalBadge = false; CheckGoals(); Open(Panel.Goals); break;
                 case Action.Online: case Action.Rematch: StartOnline(); break;
                 case Action.CancelSearch: LeaveOnline(); break;

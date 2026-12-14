@@ -27,7 +27,8 @@ namespace PopGrid
     [Serializable] public class RecentGame { public double at; public string opp; public int oppRating, me, them, delta; public string result; }
     [Serializable] public class OnlineProfile { public string id, nick; public int rating, w, l, d, games; public RecentGame[] recent; }
     [Serializable] class Account { public string id, token, nick; public int rating; }
-    [Serializable] public class ClearInfo { public bool ok; public int stars, total, moves; public string nick; public bool mine, isNew; }
+    [Serializable] public class ClearInfo { public bool ok; public int stars, total, moves; public string nick; public bool mine, isNew, nine; public int nineCount, bestRank, pops; }
+    [Serializable] public class StageData { public string level; public RankRow[] best, most; public int myBest, myMost; }
     [Serializable] public class RankRow { public string nick, extra; public int value; public bool me; }
     [Serializable] public class RankData { public RankRow[] rating, stars, troll; public int myRating, myStars, myTroll, myTrollCount; }
 
@@ -109,16 +110,27 @@ namespace PopGrid
         public RankData Rank { get; private set; }
 
         /// <summary>클리어 기록 보내기: 서버가 수 순서를 다시 둬 보고 별·최다 수 기록을 갱신</summary>
-        public IEnumerator SubmitClear(string level, int[] moves, Action<ClearInfo> done)
+        public IEnumerator SubmitClear(string level, int[] moves, int ms, Action<ClearInfo> done)
         {
             if (acct == null) yield break;
-            var body = System.Text.Encoding.UTF8.GetBytes("{\"level\":\"" + level + "\",\"moves\":[" + string.Join(",", moves) + "]}");
+            var body = System.Text.Encoding.UTF8.GetBytes("{\"level\":\"" + level + "\",\"moves\":[" + string.Join(",", moves) + "],\"ms\":" + ms + "}");
             using var req = new UnityWebRequest(Base + "/clear?" + Q, "POST") { uploadHandler = new UploadHandlerRaw(body), downloadHandler = new DownloadHandlerBuffer() };
             req.SetRequestHeader("content-type", "application/json");
             yield return req.SendWebRequest();
             if (req.result != UnityWebRequest.Result.Success) yield break;
             ClearInfo r = null; try { r = JsonUtility.FromJson<ClearInfo>(req.downloadHandler.text); } catch { }
             if (r != null && r.ok) done?.Invoke(r);
+        }
+
+        public StageData Stage { get; private set; }
+        /// <summary>스테이지 랭킹: 번개왕(최소 수 + 빠른 시간), 물장구왕(최다 수)</summary>
+        public IEnumerator FetchStage(string level)
+        {
+            Stage = null;
+            using var req = UnityWebRequest.Get(Base + "/stage?level=" + level + (acct != null ? "&" + Q : ""));
+            yield return req.SendWebRequest();
+            if (req.result != UnityWebRequest.Result.Success) yield break;
+            try { Stage = JsonUtility.FromJson<StageData>(req.downloadHandler.text); } catch { }
         }
 
         public IEnumerator FetchRank(Action done = null)

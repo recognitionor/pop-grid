@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { vsTap, aiMove, newBoard, count, TOTAL_MOVES, eloDelta, nickname, replay } from "../src/rules.js";
+import { vsTap, aiMove, newBoard, count, TOTAL_MOVES, eloDelta, nickname, replay, replayDetail } from "../src/rules.js";
 const G = JSON.parse(readFileSync(new URL("../../design/golden.json", import.meta.url)));
 
 test("대전 탭 120개가 웹 엔진과 같음", () => {
@@ -51,4 +51,12 @@ test("퍼즐 기록 검증: 저장된 정답은 별 3개, 틀린 순서·중간�
     assert.equal(replay(L, []), 0); assert.equal(replay(L, [999]), 0);
   }
   assert.equal(n, 220);
+});
+
+test("마지막 탭에 터진 칸 수: 벽 없는 판은 누른 자리에 따라 4·6·9", () => {
+  const z = n => new Array(n).fill(0);
+  const L = (v) => ({ N: 3, v, ice: z(9), wall: z(9), par: 1, next: -1 });
+  assert.deepEqual(replayDetail(L([3, 2, 3, 2, 1, 2, 3, 2, 3]), [4]), { stars: 3, pops: 9 });
+  assert.equal(replayDetail(L([1, 2, 0, 2, 3, 0, 0, 0, 0]), [0]).pops, 4);
+  assert.equal(replayDetail(L([2, 1, 2, 3, 2, 3, 0, 0, 0]), [1]).pops, 6);
 });

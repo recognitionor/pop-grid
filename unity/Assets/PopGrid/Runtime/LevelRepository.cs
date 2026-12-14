@@ -140,6 +140,20 @@ namespace PopGrid
         static Data D { get { if (d == null) { try { d = JsonUtility.FromJson<Data>(PlayerPrefs.GetString("pg.stars", "")) ?? new Data(); } catch { d = new Data(); } } return d; } }
         public static int Stars(string id) { int k = D.ids.IndexOf(id); return k < 0 ? 0 : D.stars[k]; }
         /// <summary>모든 퍼즐에서 모은 최고 별의 합 (스킨 해금 기준)</summary>
+        // 판별 내 최소 수 (개인 최고 기록 알림용), 9칸 한 방 마무리를 해 본 판
+        [Serializable] class Best { public List<string> ids = new List<string>(); public List<int> moves = new List<int>(); public List<string> nine = new List<string>(); }
+        static Best b;
+        static Best B { get { if (b == null) { try { b = JsonUtility.FromJson<Best>(PlayerPrefs.GetString("pg.best", "")) ?? new Best(); } catch { b = new Best(); } } return b; } }
+        /// <summary>이번 수를 기록하고 이전 최소 수를 돌려줌 (처음이면 0)</summary>
+        public static int RecordMoves(string id, int moves, bool nine)
+        {
+            int k = B.ids.IndexOf(id), prev = k < 0 ? 0 : B.moves[k];
+            if (k < 0) { B.ids.Add(id); B.moves.Add(moves); } else if (moves < prev) B.moves[k] = moves;
+            if (nine && !B.nine.Contains(id)) B.nine.Add(id);
+            PlayerPrefs.SetString("pg.best", JsonUtility.ToJson(B)); PlayerPrefs.Save();
+            return prev;
+        }
+        public static int NineCount => B.nine.Count;
         public static int Total() { int n = 0; foreach (var x in D.stars) n += x; return n; }
         public static void Record(string id, int stars)
         {
