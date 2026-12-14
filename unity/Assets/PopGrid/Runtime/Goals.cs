@@ -14,6 +14,8 @@ namespace PopGrid
         int rankTab, stageTab, improved;
         float firstTapAt = -1;
         bool nineFinish;
+        int dewEarned, frogTaps; float frogAt;
+        readonly HashSet<string> hintPaid = new HashSet<string>();
         static readonly string[] RankTabs = { "대전", "별", "물장구왕" };
         static readonly string[] StageTabs = { "번개왕", "물장구왕" };
 
@@ -48,7 +50,7 @@ namespace PopGrid
         {
             var g = Goals(); int mask = PlayerPrefs.GetInt("pg.goals", 0), now = mask;
             for (int i = 0; i < g.Count; i++)
-                if (g[i].Done && (mask & (1 << i)) == 0) { now |= 1 << i; newGoals.Add(g[i].name); goalBadge = true; }
+                if (g[i].Done && (mask & (1 << i)) == 0) { now |= 1 << i; newGoals.Add(g[i].name); goalBadge = true; Wallet.AddDew(Wallet.DewGoal); }
             if (now != mask) { PlayerPrefs.SetInt("pg.goals", now); PlayerPrefs.Save(); }
         }
         string TitleName()
@@ -124,14 +126,28 @@ namespace PopGrid
                 by += 50;
             }
             int shown = 0;
-            void Add(Action a, string text, Color c) { if (shown++ < 4) Banner(a, text, c); }
+            void Add(Action a, string text, Color c) { if (shown++ < 5) Banner(a, text, c); }
+            if (dewEarned > 0) Add(Action.None, $"이슬 +{dewEarned}  (모은 이슬 {Wallet.Dew}개)", White);
             if (nineFinish) Add(Action.Goals, "9칸 한 방 마무리!  연못의 마술사  >", Gold);
             if (improved > 0) Add(Action.StageRank, $"내 최고 기록 갱신!  지난번보다 {improved}수 줄였어요  >", C(0xbfe6a0));
             if (clearInfo != null && clearInfo.ok)
                 Add(Action.StageRank, clearInfo.isNew && clearInfo.mine && hist.Count > def.par ? $"물장구왕 등극!  {clearInfo.moves}수로 이 판 최다 수  >"
                     : $"이 판 번개왕 순위 {clearInfo.bestRank}위  /  물장구왕 {clearInfo.moves}수  >", C(0xcfe8ff));
-            if (newGoals.Count > 0) Add(Action.Goals, "도전 과제 달성!  " + string.Join(", ", newGoals) + "  >", Gold);
-            if (newSkins.Count > 0) Add(Action.Effects, "새 효과 획득!  " + string.Join(", ", newSkins) + "  >", C(0xffd1dc));
+            if (newGoals.Count > 0) Add(Action.Goals, "도전 과제 달성!  " + Brief(newGoals) + "  >", Gold);
+            if (newSkins.Count > 0) Add(Action.Effects, "새 효과 획득!  " + Brief(newSkins) + "  >", C(0xffd1dc));
+        }
+
+        // 알림 띠에 들어갈 만큼만: 첫 이름 + '외 N개'
+        static string Brief(List<string> names) => names.Count <= 1 ? string.Join("", names) : $"{names[0]} 외 {names.Count - 1}개";
+
+        void ShopPanel(float y)
+        {
+            Pic(bulb, Center, y - 96, 86, White);
+            Text("힌트가 없어요", Center, y - 28, 24, Ink);
+            Text($"이슬 {Wallet.HintPrice}개로 힌트 1개를 살 수 있어요", Center, y + 6, 17, Teal);
+            Text($"내 이슬 {Wallet.Dew}개", Center, y + 36, 19, Ink);
+            if (Wallet.CanBuyHint) Pill(Action.BuyHint, $"힌트 사기 (이슬 {Wallet.HintPrice}개)", Center, y + 92, 260, Gold);
+            else Text("별, 보스 격파, 도전 과제로 이슬을 모아요", Center, y + 92, 16, Teal);
         }
 
         void StageRankPanel(float y)

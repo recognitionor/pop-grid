@@ -159,9 +159,12 @@ namespace PopGrid
             // 내 정보
             Shell(Center, py, 332, 62, Paper, 26);
             int total = Progress.Total();
-            Text(net.Ready && net.Nick != "" ? net.Nick : "새 친구", 150, py - 11, 20, Ink, 240);
-            string tn = TitleName();
-            Text(net.Profile != null ? (tn != "" ? $"{tn} / 대전 점수 {net.Rating}" : $"대전 점수 {net.Rating}") : net.Error != "" ? "오프라인" : "연결 중...", 150, py + 13, 15, Teal, 240);
+            string tn = TitleName(), nk = net.Ready && net.Nick != "" ? net.Nick : "새 친구";
+            Text(tn != "" ? $"{tn} {nk}" : nk, 150, py - 11, tn != "" ? 16 : 20, Ink, 240);
+            Text($"이슬 {Wallet.Dew}   힌트 {Wallet.Hints}   " + (net.Profile != null ? $"점수 {net.Rating}" : net.Error != "" ? "오프라인" : "연결 중..."), 150, py + 13, 15, Teal, 240);
+            Button(Action.Frog, Center, (gapTop + gapBottom) * .5f, fsize * .8f, fsize * .8f);   // 개구리 7번 = 테스트 모드
+            if (Wallet.Master) { Fill(60, ty - 52, 84, 24, Coral, 12); Text("테스트 모드", 60, ty - 52, 13, White); }
+            if (Time.time - lockMsgAt < 2.2f) { Fill(Center, gapTop + 4, 330, 32, Ink, 16); Text(lockMsg, Center, gapTop + 4, 15, White); }
             Pic(star, 300, py, 34, White);
             Text(total.ToString(), 342, py - 7, 22, Ink, 70);
             Text($"/ {repo.Journey.Count * 3}", 342, py + 15, 13, Teal, 70);

@@ -13,7 +13,7 @@ namespace PopGrid
         public bool checkRemote = true;
 
         enum Mode { Puzzle, Rescue, Versus, Online }
-        enum Panel { None, Stages, Settings, Guide, Result, Effects, Home, Together, Matching, Records, Rank, Goals, StageRank }
+        enum Panel { None, Stages, Settings, Guide, Result, Effects, Home, Together, Matching, Records, Rank, Goals, StageRank, Shop }
         Mode mode, tab;
         Panel panel;
         int index, page;
@@ -99,6 +99,7 @@ namespace PopGrid
             }
             view.Bind(board, def?.T);
             Fit();
+            if (!Quiet && mode == Mode.Puzzle && def.IsRescue) fx.PlayBossIntro(Time.time, def.T);
         }
 
         void Update()
@@ -189,10 +190,11 @@ namespace PopGrid
             aiAt = impact + .85f;
             done = Versus ? match.Over : def.IsRescue ? goal : board.Cleared();
             if (!done) return;
+            resultAt = impact + (Quiet ? .15f : .62f);
             if (!Versus)
             {
                 earned = def.Stars(hist.Count);
-                int before = Progress.Total();
+                int before = Progress.Total(), starsBefore = Progress.Stars(def.id), nineBefore = Progress.NineCount;
                 Progress.Record(def.id, earned);
                 newSkins = Skins.NewlyUnlocked(before, Progress.Total());
                 if (newSkins.Count > 0) skinBadge = true;
@@ -200,11 +202,16 @@ namespace PopGrid
                 nineFinish = !def.IsRescue && changes.FindAll(c => c.Popped).Count == 9;
                 int prev = Progress.RecordMoves(def.id, hist.Count, nineFinish);
                 improved = prev > hist.Count ? prev - hist.Count : 0;
+                // 보상 이슬: 새로 딴 별, 보스 첫 격파, 그 판 첫 9칸 마무리 (+ 도전 과제는 CheckGoals에서)
+                int dewBefore = Wallet.Dew;
+                Wallet.AddDew(Wallet.ClearReward(starsBefore, Mathf.Max(starsBefore, earned), def.IsRescue, Progress.NineCount > nineBefore));
                 CheckGoals();
+                dewEarned = Wallet.Dew - dewBefore;
                 SubmitClear();
-                if (!Quiet) fx.PlayClear(impact + .32f, effects.Clear, earned);
+                if (!Quiet) resultAt = nineFinish
+                    ? fx.PlayNineFinish(impact, changes)
+                    : fx.PlayClear(impact + .32f, effects.Clear, earned);
             }
-            resultAt = impact + (Quiet ? .15f : Versus ? .62f : .32f + FxView.ClearDuration(effects.Clear));
             sound.Finish(resultAt - tapAt);
         }
 
@@ -229,6 +236,12 @@ namespace PopGrid
         void Hint()
         {
             if (hint != null) { ClearHint(); return; }
+            // 힌트는 개수제: 한 판에서 한 번 쓰면 그 판에서는 다시 봐도 차감하지 않음. 없으면 이슬로 사는 창
+            if (!hintPaid.Contains(def.id))
+            {
+                if (!Wallet.UseHint()) { Open(Panel.Shop); return; }
+                hintPaid.Add(def.id);
+            }
             List<int> sol = null;
             if (hist.Count > 0)
             {
@@ -249,6 +262,7 @@ namespace PopGrid
         void Open(Panel next)
         {
             CancelPress();
+            fx.StopBossIntro();
             buttons.Clear();
             bool wasDemo = panel == Panel.Effects;
             // 홈에서 연 메뉴는 닫으면 홈으로. 게임 화면/결과/매칭으로 가면 초기화
@@ -299,13 +313,19 @@ namespace PopGrid
                 case Action.CancelSearch: LeaveOnline(); break;
                 case Action.Records: Open(Panel.Records); StartCoroutine(net.Refresh()); break;
                 case Action.Next: index++; LoadLevel(); break;
+                case Action.BuyHint: if (Wallet.BuyHint()) { Open(Panel.None); Hint(); } break;
+                case Action.Frog:
+                    if (Time.time - frogAt > 2) frogTaps = 0;
+                    frogAt = Time.time;
+                    if (++frogTaps >= 7) { frogTaps = 0; Wallet.Master = !Wallet.Master; lockMsg = Wallet.Master ? "테스트 모드 켜짐: 모든 스테이지가 열려요" : "테스트 모드 꺼짐"; lockMsgAt = Time.time; }
+                    return;
                 case Action.Tab:
                     if (value == (int)Mode.Versus) { Open(Panel.Together); break; }
                     tab = (Mode)value;
                     page = tab == Mode.Versus ? 0 : (mode == tab ? index : FirstOpen(tab))/10;
                     break;
                 case Action.Page: page += value; break;
-                case Action.Level: mode = Mode.Puzzle; index = value; LoadLevel(); break;
+                case Action.Level: if (!Wallet.Unlocked(repo.Journey, value, Progress.Stars)) break; mode = Mode.Puzzle; index = value; LoadLevel(); break;
                 case Action.Ai:
                     ai = (AiLevel)value;
                     PlayerPrefs.SetInt("pg.ai", value);

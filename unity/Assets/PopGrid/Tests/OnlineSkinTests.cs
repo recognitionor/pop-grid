@@ -57,6 +57,29 @@ namespace PopGrid.Tests
         }
 
         [Test]
+        public void StageLock_And_Wallet()
+        {
+            var repo = new LevelRepository(); repo.LoadBundled();
+            bool master = Wallet.Master; Wallet.Master = false;
+            try
+            {
+                var cleared = new System.Collections.Generic.HashSet<string>();
+                System.Func<string, int> stars = id => cleared.Contains(id) ? 3 : 0;
+                Assert.That(Wallet.Unlocked(repo.Journey, 0, stars)); Assert.That(Wallet.Unlocked(repo.Journey, 1, stars), Is.False, "1판을 안 깨면 2판은 잠김");
+                for (int i = 0; i < 10; i++) cleared.Add(repo.Journey[i].id);
+                Assert.That(Wallet.Unlocked(repo.Journey, 10, stars), "보스 열림");
+                Assert.That(Wallet.Unlocked(repo.Journey, 11, stars), "보스는 안 깨도 다음 장 첫 판이 열림");
+                Assert.That(Wallet.Unlocked(repo.Journey, 12, stars), Is.False);
+                Wallet.Master = true; Assert.That(Wallet.Unlocked(repo.Journey, 200, stars), "테스트 모드는 전부 열림");
+            }
+            finally { Wallet.Master = master; }
+            Assert.That(Wallet.ClearReward(0, 3, false, false), Is.EqualTo(3));
+            Assert.That(Wallet.ClearReward(2, 3, false, true), Is.EqualTo(1 + Wallet.DewNine));
+            Assert.That(Wallet.ClearReward(0, 2, true, false), Is.EqualTo(2 + Wallet.DewBoss));
+            Assert.That(Wallet.ClearReward(3, 3, true, false), Is.EqualTo(0), "다시 깨면 보상 없음");
+        }
+
+        [Test]
         public void ServerMessages_Parse()
         {
             var st = JsonUtility.FromJson<ServerMsg>("{\"type\":\"state\",\"you\":2,\"players\":[{\"nick\":\"졸린 올챙이 482\",\"rating\":1000},{\"nick\":\"신난 수달 101\",\"rating\":1012}],\"v\":[" + string.Join(",", new int[25]) + "],\"own\":[" + string.Join(",", new int[25]) + "],\"turn\":1,\"left\":20,\"deadline\":1700000020000,\"now\":1700000000000}");

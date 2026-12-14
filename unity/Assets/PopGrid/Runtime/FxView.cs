@@ -16,10 +16,15 @@ namespace PopGrid
         public static readonly string[] ShotNames = { "분무기", "스포이트", "비구름", "스팀", "물결", "비눗방울" };
         public static readonly string[] ClearNames = { "꽃 피우기", "불꽃놀이", "무지개" };
 
-        enum Shape { Puff = 0, Cloud = 1, Star = 2, Flower = 3, Ring = 4, Bottle = 5, Dropper = 6, Rainbow = 7, Sparkle = 8, Bubble = 9, Vapor = 10 }
+        enum Shape { Puff = 0, Cloud = 1, Star = 2, Flower = 3, Ring = 4, Bottle = 5, Dropper = 6, Rainbow = 7, Sparkle = 8, Bubble = 9, Vapor = 10, Lotus = 11 }
 
         bool shotOn; ShotFx shotKind; int shotCell; float shotStart;
         bool clearOn; ClearFx clearKind; float clearStart; int clearStars;
+        int[] bossTargets;
+        float bossStart;
+        List<CellChange> nineCells;
+        const float NineDuration = 1.1f;
+        Material lotus;
         readonly List<MeshRenderer> quads = new List<MeshRenderer>(); int used;
         MaterialPropertyBlock mpb; Transform root;
 
@@ -29,6 +34,7 @@ namespace PopGrid
         /// <summary>물 쏘기 연출 시작. 반환값 = 물이 칸에 닿는 시각까지 걸리는 시간(이만큼 늦게 BoardView.Play).</summary>
         public float PlayShot(int cell, float now, ShotFx kind)
         {
+            StopBossIntro();
             Hook(); shotOn = true; shotKind = kind; shotCell = cell; shotStart = now;
             return Lead(kind);
         }
@@ -50,12 +56,47 @@ namespace PopGrid
             _ => .85f
         };
 
-        public void PlayClear(float start, ClearFx kind, int stars) { Hook(); clearOn = true; clearKind = kind; clearStart = start; clearStars = stars; }
-        public void StopAll() { shotOn = false; clearOn = false; }
+        // HUD의 개구리, 문구, 목표 별과 보드의 고리를 한 시계로 맞춘다.
+        public void PlayBossIntro(float start, int[] targets) { bossStart = start; bossTargets = targets; }
+        public void StopBossIntro() => bossTargets = null;
+        public float BossProgress(float now) => bossTargets == null ? 1 : Mathf.Clamp01((now - bossStart) / .8f);
+
+        // 완료 효과는 결과창을 열 시각을 돌려준다.
+        public float PlayClear(float start, ClearFx kind, int stars)
+        {
+            Hook(); nineCells = null; clearOn = true; clearKind = kind; clearStart = start; clearStars = stars;
+            return start + ClearDuration(kind);
+        }
+
+        public float PlayNineFinish(float impact, List<CellChange> changes)
+        {
+            clearOn = false;
+            nineCells = changes;
+            clearStart = impact + .25f;   // 대각선 칸까지 터진 직후
+            return clearStart + NineDuration;
+        }
+
+        public void StopAll() { shotOn = false; clearOn = false; nineCells = null; StopBossIntro(); }
 
         bool hooked;
         void Hook() { if (!hooked && view) { view.ExtraLiquid += Liquid; hooked = true; } }
-        void OnDestroy() { if (hooked && view) view.ExtraLiquid -= Liquid; if (root) Destroy(root.gameObject); }
+        void OnDestroy()
+        {
+            if (hooked && view) view.ExtraLiquid -= Liquid;
+            if (root) Destroy(root.gameObject);
+            if (lotus) Destroy(lotus);
+        }
+
+        // 스테이지 목록은 보드보다 앞에 그리는 IMGUI이므로 같은 셰이더를 화면 좌표로 사용한다.
+        public void DrawLotus(Rect rect)
+        {
+            if (!lotus)
+            {
+                lotus = new Material(fxMaterial);
+                lotus.SetFloat(pShape, (float)Shape.Lotus);
+            }
+            Graphics.DrawTexture(rect, Texture2D.whiteTexture, lotus);
+        }
 
         // ---------- 도우미 ----------
         static float EaseOutBack(float u) { u = Mathf.Clamp01(u); const float c1 = 1.70158f, c3 = c1 + 1; float x = u - 1; return 1 + c3 * x * x * x + c1 * x * x; }
@@ -105,10 +146,20 @@ namespace PopGrid
             used = 0;
             if (view && view.Size > 0)
             {
+                if (bossTargets != null) DrawBossIntro(BossProgress(now));
                 if (shotOn) DrawShot(now);
                 if (clearOn) DrawClear(now);
+                if (nineCells != null) DrawNineFinish(now - clearStart);
             }
             for (int k = used; k < quads.Count; k++) quads[k].enabled = false;
+        }
+
+        void DrawBossIntro(float u)
+        {
+            if (u >= 1) { StopBossIntro(); return; }
+            float ring = 1 - (1-u)*(1-u);
+            foreach (int i in bossTargets)
+                Draw(Shape.Ring, Cell(i), .48f + .64f*ring, Gold, Color.white, 1-u*u, 1.4f-u);
         }
 
         void DrawShot(float now)
@@ -286,6 +337,29 @@ namespace PopGrid
         static readonly Color Steam = new Color(0.80f, 0.88f, 0.98f);
         static readonly Color Gold = new Color(1f, 0.82f, 0.20f), Gold2 = new Color(1f, 0.62f, 0.10f);
         static readonly Color[] Petals = { new Color(1f, 0.55f, 0.70f), new Color(1f, 0.85f, 0.35f), new Color(1f, 1f, 1f), new Color(0.75f, 0.62f, 1f), new Color(1f, 0.62f, 0.45f) };
+
+        void DrawNineFinish(float t)
+        {
+            if (t < 0) return;
+            if (t >= NineDuration) { nineCells = null; return; }
+            float wave = Mathf.Clamp01(t / .48f);
+            float flash = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / .31f));
+            float bloom = Mathf.SmoothStep(0, 1, (t - .13f) / .31f);
+            float jump = Mathf.Sin(Mathf.PI * Mathf.Clamp01((t - .44f) / .42f));
+            float fade = Mathf.SmoothStep(0, 1, (NineDuration - t) / .18f);
+            foreach (var change in nineCells)
+            {
+                Vector2 c = Cell(change.Cell);
+                bool center = change.Ring == 0;
+                Draw(Shape.Ring, c, .24f + .91f*wave*(2-wave), Gold, Gold, 1-wave*wave, 1.4f-wave);
+                Draw(Shape.Sparkle, c, .82f*flash, Color.white, Color.white, order: 126);
+                float lift = center ? jump : 0;
+                Draw(Shape.Flower, c + Vector2.up*(.14f*lift), (.86f + .43f*lift)*bloom,
+                    Gold2, new Color(1f,.91f,.34f), fade, bloom, 18, order: center ? 125 : 122);
+                float glint = Mathf.Sin(Mathf.PI * bloom);
+                Draw(Shape.Sparkle, c + new Vector2(.30f,.31f), .38f*glint, Color.white, Color.white, order: 126);
+            }
+        }
 
         void DrawClear(float now)
         {

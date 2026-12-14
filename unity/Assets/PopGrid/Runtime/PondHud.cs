@@ -6,7 +6,7 @@ namespace PopGrid
     public sealed partial class GameController
     {
         enum Action { None, Stages, Settings, Guide, Retry, Undo, Hint, Next, Close, Tab, Page, Level, Ai, Sound, Numbers, Motion, Effects, EffectTab, ChooseFx, ApplyFx,
-            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch, Music, Rank, RankTab, Goals, StageRank, StageTab }
+            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch, Music, Rank, RankTab, Goals, StageRank, StageTab, BuyHint, Frog }
         struct HitBox { public Action action; public int value; public Rect rect; }
         readonly List<HitBox> buttons = new List<HitBox>(32);
         HitBox pressed;
@@ -144,8 +144,9 @@ namespace PopGrid
             if (HomeBehind) HomeScreen();
             else if (panel != Panel.Result)
             {
-                Header();
-                Badges();
+                float boss = Quiet ? 1 : fx.BossProgress(Time.time);
+                Header(boss);
+                Badges(boss);
                 Footer();
             }
             if (panel != Panel.None)
@@ -158,7 +159,7 @@ namespace PopGrid
             }
         }
 
-        void Header()
+        void Header(float boss)
         {
             float extra = H-746;
             float y = 47 + extra*.19f;
@@ -169,7 +170,8 @@ namespace PopGrid
             y = boardY-Side*.5f-67-extra*.1f;
             Shell(223,y,316,78,Paper,26);
             float bob = Quiet ? 0 : Mathf.Sin(Time.time*2.7f)*2 - 8*Mathf.Sin(Mathf.Clamp01((Time.time-tapAt)*3)*Mathf.PI);
-            Pic(frog,71,y-10+bob,111,White);
+            float hop = boss < .6f ? Mathf.Sin(Mathf.PI * boss / .6f) : 0;
+            Pic(frog,71+6*hop,y-10+bob-15*hop,111-9*hop,White);
             if (Online) { OnlineCard(y); return; }
             if (Versus)
             {
@@ -182,7 +184,8 @@ namespace PopGrid
                     match.Turn == 1 ? "분홍 차례" : "민트 차례",248,y+17,20,Ink);
                 return;
             }
-            Text(def.IsRescue ? $"별 {def.T.Length}칸만 한 번에!" : "물방울을 모두 터뜨려요!",208,y-14,20,Ink);
+            if (boss < 1) Text("보스 등장! 별을 구해 줘!",212,y-14,17,Ink);
+            else Text(def.IsRescue ? $"별 {def.T.Length}칸만 한 번에!" : "물방울을 모두 터뜨려요!",208,y-14,20,Ink);
             for (int k = 0; k < 3; k++) Pic(star,151+k*22,y+13,25,White);
             Text($"목표 {def.par}수",249,y+14,18,Teal);
             Fill(338,y,58,60,C(0xd8f3df),18);
@@ -198,10 +201,12 @@ namespace PopGrid
 
         string Coord(int i) => Coordinates[i / board.N * 5 + i % board.N];
 
-        void Badges()
+        void Badges(float boss)
         {
             float cell = Side / board.N;
             float s = Mathf.Clamp(cell*.23f,17,23);
+            // 목표 별 자체를 두 번 튀겨 원래 위치에 놓는다. 숫자 표시 설정과 무관하다.
+            float bounce = boss < 1 ? Mathf.Abs(Mathf.Sin(2*Mathf.PI*boss))*(1-boss) : 0;
             for (int i=0; i<board.Count; i++)
             {
                 if (!board.CanTap(i)) continue;
@@ -209,7 +214,7 @@ namespace PopGrid
                 float x = Center + p.x*cell, y = boardY - p.y*cell;
                 float d = cell*.324f;
                 if (def?.T != null && System.Array.IndexOf(def.T,i)>=0)
-                    Pic(star,x-d,y-d,s*1.55f,White);
+                    Pic(star,x-d,y-d-cell*.12f*bounce,s*1.55f*(1+.45f*bounce),White);
                 if (board.Ice[i]!=0) Pic(ice,x-d,y+d,s*1.35f,White);
                 int value = view.DisplayValue(i,Time.time);
                 if (showNumbers && value>0)
@@ -275,7 +280,7 @@ namespace PopGrid
             {
                 Tool(hist.Count>0 ? Action.Undo : Action.None,undo,"무르기",97,y,hist.Count>0 ? Blue : C(0x67aaba));
                 Tool(Action.Retry,reset,"다시 하기",Center,y,Coral);
-                Tool(Action.Hint,bulb,hint==null ? "힌트" : "힌트 끄기",323,y,Gold);
+                Tool(Action.Hint,bulb,hint!=null ? "힌트 끄기" : def != null && hintPaid.Contains(def.id) ? "힌트" : $"힌트 {Wallet.Hints}",323,y,Gold);
             }
         }
 
@@ -283,7 +288,7 @@ namespace PopGrid
         {
             float y = H*.5f;
             Shell(Center,y,372,440,Paper);
-            string title = panel==Panel.Settings ? "설정" : panel==Panel.Guide ? "놀이 방법" : panel==Panel.Together ? "같이 하기" : panel==Panel.Records ? "전적" : panel==Panel.Rank ? "랭킹" : panel==Panel.Goals ? "도전 과제" : panel==Panel.StageRank ? StageName(index) + " 랭킹" : "스테이지 선택";
+            string title = panel==Panel.Settings ? "설정" : panel==Panel.Guide ? "놀이 방법" : panel==Panel.Together ? "같이 하기" : panel==Panel.Records ? "전적" : panel==Panel.Rank ? "랭킹" : panel==Panel.Goals ? "도전 과제" : panel==Panel.StageRank ? StageName(index) + " 랭킹" : panel==Panel.Shop ? "힌트" : "스테이지 선택";
             Text(title,Center,y-178,31,Ink);
             if (panel==Panel.Stages) Stages(y);
             else if (panel==Panel.Together) Together(y);
@@ -291,6 +296,7 @@ namespace PopGrid
             else if (panel==Panel.Rank) RankPanel(y);
             else if (panel==Panel.Goals) GoalsPanel(y);
             else if (panel==Panel.StageRank) StageRankPanel(y);
+            else if (panel==Panel.Shop) ShopPanel(y);
             else if (panel==Panel.Settings)
             {
                 Toggle(Action.Sound,"효과음",sound.Enabled,y-122);
@@ -344,16 +350,24 @@ namespace PopGrid
             int last = (levels.Count-1)/11;
             if (page>0) Pill(Action.Page,"이전",86,y-112,70,White,-1,17);
             if (page<last) Pill(Action.Page,"다음",334,y-112,70,White,1,17);
-            Text($"{page+1}장  /  {last+1}장",Center,y-112,20,Ink);
+            bool perfect = start+11 <= levels.Count;
             for (int k=0; k<11 && start+k<levels.Count; k++)
             {
                 int n = start+k;
                 bool boss = levels[n].IsRescue;
                 float x = boss ? Center : 80+65*(k%5);
                 float row = boss ? y+102 : y-44+70*(k/5);
-                row += Button(Action.Level,x,row,boss ? 300 : 61,boss ? 56 : 65,n);
+                bool open = Wallet.Unlocked(levels,n,Progress.Stars);
+                if (open) row += Button(Action.Level,x,row,boss ? 300 : 61,boss ? 56 : 65,n);
                 bool here = mode==Mode.Puzzle && index==n;
                 int best = Progress.Stars(levels[n].id);
+                perfect &= best == 3 && boss == (k == 10);
+                if (!open)
+                {   // 잠긴 판: 앞의 판을 깨면 열려요
+                    Shell(x,row,boss ? 294 : 54,boss ? 48 : 55,C(0xb9c6c1),boss ? 20 : 15);
+                    Text(boss ? StageName(n) : (n-page+1).ToString(),x,row,boss ? 21 : 20,new Color(.06f,.3f,.36f,.45f),boss ? 150 : 60);
+                    continue;
+                }
                 if (boss)
                 {
                     Shell(x,row,294,48,here ? Gold : C(0xffd1dc),20);
@@ -365,6 +379,8 @@ namespace PopGrid
                 Text((n-page+1).ToString(),x,row-6,20,Ink);
                 for (int j=0;j<3;j++) Pic(star,x+(j-1)*14,row+12,15,j<best ? White : new Color(.25f,.4f,.4f,.33f));
             }
+            Text($"{page+1}장  /  {last+1}장",perfect ? Center-21 : Center,y-112,20,Ink);
+            if (perfect) fx.DrawLotus(Box(Center+60,y-112,38,38));
         }
 
         void Result()
@@ -392,7 +408,7 @@ namespace PopGrid
             }
             else
             {
-                Text(def.IsRescue ? "보스 격파!" : "스테이지 완료!",Center,y-95,32,Ink);
+                Text(nineFinish ? "9칸 한 방!" : def.IsRescue ? "보스 격파!" : "스테이지 완료!",Center,y-95,32,Ink);
                 for (int k=0;k<3;k++)
                 {
                     float u = Quiet ? 1 : Mathf.Clamp01((t-k*.115f)/.29f);

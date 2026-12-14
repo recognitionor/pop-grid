@@ -1,5 +1,5 @@
 // 연출용 도형 (만화풍: 채움 + 짙은 테두리). 사각형 uv -1..1 안에 _Shape에 따라 하나를 그림.
-// 0 김(부드러운 구름 조각)  1 구름  2 별  3 꽃  4 물결 고리  5 분무기  6 스포이트  7 무지개  8 반짝이  9 비눗방울  10 수증기
+// 0 김(부드러운 구름 조각)  1 구름  2 별  3 꽃  4 물결 고리  5 분무기  6 스포이트  7 무지개  8 반짝이  9 비눗방울  10 수증기  11 황금 연꽃
 // _P: 도형별 변수 (분무기·스포이트 = 누름 정도, 꽃 = 피어남, 무지개 = 그려진 비율, 물결 = 두께)
 Shader "PopGrid/Fx"
 {
@@ -46,6 +46,20 @@ Shader "PopGrid/Fx"
                 return float4(c, inside);
             }
             float4 over(float4 dst, float4 src) { float a = src.a + dst.a * (1 - src.a); float3 c = (src.rgb * src.a + dst.rgb * dst.a * (1 - src.a)) / max(a, 1e-4); return float4(c, a); }
+
+            // 두 원이 겹친 뾰족한 꽃잎. 끝으로 갈수록 밝은 금빛을 낸다.
+            float4 lotusPetal(float2 p, float2 tip, float bend)
+            {
+                float2 basePos = float2(0, -0.59);
+                float2 axis = tip - basePos;
+                float2 q = p - (tip + basePos) * 0.5;
+                float2 normal = normalize(float2(-axis.y, axis.x));
+                float d = max(length(q + bend*normal), length(q - bend*normal))
+                          - length(float2(0.5*length(axis), bend)) - 0.045;
+                float u = dot(p - basePos, axis) / dot(axis, axis);
+                float3 gold = lerp(float3(1,0.48,0.04), float3(1,0.87,0.12), smoothstep(0,0.63,u));
+                return ink(d, lerp(gold, float3(1,1,0.78), smoothstep(0.55,0.94,u)), 0.075);
+            }
 
             fixed4 frag (v2f i) : SV_Target
             {
@@ -151,6 +165,14 @@ Shader "PopGrid/Fx"
                     float a = 1-smoothstep(.10,.53,abs(x)+.15*p.y);
                     float fade = 1-smoothstep(.44,.96,abs(p.y));
                     col = float4(lerp(float3(.44,.83,.95),1,a),saturate(a+.12)*fade);
+                }
+                else if (s == 11)
+                {
+                    p.x = abs(p.x);
+                    col = lotusPetal(p, float2(0.68,0.49), 0.51);
+                    col = over(col, lotusPetal(p, float2(0,0.78), 0.56));
+                    col = over(col, lotusPetal(p, float2(0.89,-0.06), 0.38));
+                    col = over(col, lotusPetal(p, float2(0,0.07), 0.18));
                 }
                 else
                 {   // 반짝이: 4갈래 빛

@@ -7,7 +7,7 @@
 //   Liquid 셰이더가 화면 전체 사각형에서 기준값으로 잘라 하나의 매끈한 물로 합성 (테두리·하이라이트 포함).
 //   덩어리가 가까워지면 저절로 이어지고 멀어지면 끊어져서, 흘러가고 떨어지는 물이 자연스럽게 보임.
 //
-// 가운데에서 이웃으로 퍼진 뒤 부풀고 각 칸 안에서 터지는 연출.
+// 칸마다 제자리에서 부풀고 터진다. 칸 사이를 잇는 물줄기는 연쇄로 보일 수 있다.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -42,7 +42,7 @@ namespace PopGrid
         // 보이는 반지름 → 덩어리 지지 반지름 (밀도 (1-r²)³, 기준값 0.45일 때 보이는 경계는 지지 반지름의 0.483배)
         const float VisToSupport = 1f / 0.483f;
 
-        struct Anim { public bool on; public float start, delay; public int from, to, tapCell; public bool popped, iceBroken; }
+        struct Anim { public bool on; public float start, delay; public int from, to; public bool popped, iceBroken; }
         Board model; int N;
         MeshRenderer[] pads;
         Anim[] anims;
@@ -163,10 +163,9 @@ namespace PopGrid
         {
             Snap();
             if (reducedMotion && !previewEffect) return;
-            int tapCell = -1; foreach (var e in changes) if (e.Ring == 0) tapCell = e.Cell;
             foreach (var e in changes)
             {
-                anims[e.Cell] = new Anim { on = true, start = now, delay = e.Ring * RingDelay, from = e.From, to = e.To, popped = e.Popped, iceBroken = e.IceBroken, tapCell = tapCell < 0 ? e.Cell : tapCell };
+                anims[e.Cell] = new Anim { on = true, start = now, delay = e.Ring * RingDelay, from = e.From, to = e.To, popped = e.Popped, iceBroken = e.IceBroken };
             }
         }
 
@@ -225,14 +224,8 @@ namespace PopGrid
                 var a = anims[i];
                 if (a.on)
                 {
-                    float age = now - a.start;
-                    float e = age - a.delay;
-                    if (e < 0)
-                    {
-                        level = a.from;
-                        if (age >= 0 && a.delay > 0)
-                            Blob(Vector2.Lerp(CellPos(a.tapCell), c, age / a.delay), .09f);
-                    }
+                    float e = now - a.start - a.delay;
+                    if (e < 0) level = a.from;
                     else if (a.popped)
                     {
                         if (e < Swell) level = Mathf.Lerp(a.from, 3.83f, EaseOutBack(e / Swell));
