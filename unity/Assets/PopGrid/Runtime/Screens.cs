@@ -20,7 +20,7 @@ namespace PopGrid
 
         bool Online => mode == Mode.Online;
         // 홈에서 연 메뉴(같이 하기·전적·설정·놀이 방법)는 홈 화면 위에 띄움
-        bool HomeBehind => cameFromHome && (panel == Panel.Together || panel == Panel.Records || panel == Panel.Settings || panel == Panel.Guide);
+        bool HomeBehind => cameFromHome && (panel == Panel.Together || panel == Panel.Records || panel == Panel.Settings || panel == Panel.Guide || panel == Panel.Rank || panel == Panel.Goals || panel == Panel.Stages);
         bool FullScreenPanel => panel == Panel.Home || panel == Panel.Matching || HomeBehind;
         static readonly string[] Practice = { "쉬움", "보통", "어려움" };
 
@@ -28,7 +28,7 @@ namespace PopGrid
         {
             net = new OnlineService();
             mc = new MatchClient(net);
-            StartCoroutine(net.Refresh());
+            StartCoroutine(net.Refresh(ok => { if (ok) StartCoroutine(net.FetchRank(() => CheckGoals())); }));
             introAt = Time.time;
         }
 
@@ -96,7 +96,7 @@ namespace PopGrid
             onlineFinal = f; done = true;
             resultAt = Time.time + (Quiet ? .2f : 1.1f);
             sound.Outcome(f.result, resultAt - Time.time);
-            StartCoroutine(net.Refresh());
+            StartCoroutine(net.Refresh(ok => { if (ok) { CheckGoals(); StartCoroutine(net.FetchRank()); } }));
         }
 
         bool OnlineTap(int i)
@@ -117,6 +117,14 @@ namespace PopGrid
             Text(text, Center, y + dy - (sub != null ? 8 : 0), 25, Ink);
             if (sub != null) Text(sub, Center, y + dy + 15, 15, Teal);
             if (badge) { Fill(Center + 132, y + dy - 22, 46, 24, Coral, 12); Text("NEW", Center + 132, y + dy - 22, 14, White); }
+        }
+
+        void HalfButton(Action a, string text, int side, float y, Color color, bool badge)
+        {
+            float x = Center + side * 80, dy = Button(a, x, y, 154, 62);
+            Shell(x, y + dy, 150, 56, color, 28);
+            Text(text, x, y + dy, 23, Ink, 150);
+            if (badge) { Fill(x + 52, y + dy - 22, 46, 24, Coral, 12); Text("NEW", x + 52, y + dy - 22, 14, White); }
         }
 
         void HomeScreen()
@@ -152,15 +160,25 @@ namespace PopGrid
             Shell(Center, py, 332, 62, Paper, 26);
             int total = Progress.Total();
             Text(net.Ready && net.Nick != "" ? net.Nick : "새 친구", 150, py - 11, 20, Ink, 240);
-            Text(net.Profile != null ? $"대전 점수 {net.Rating}" : net.Error != "" ? "오프라인" : "연결 중...", 150, py + 13, 15, Teal, 240);
+            string tn = TitleName();
+            Text(net.Profile != null ? (tn != "" ? $"{tn} / 대전 점수 {net.Rating}" : $"대전 점수 {net.Rating}") : net.Error != "" ? "오프라인" : "연결 중...", 150, py + 13, 15, Teal, 240);
             Pic(star, 300, py, 34, White);
             Text(total.ToString(), 342, py - 7, 22, Ink, 70);
-            Text("/ 900", 342, py + 15, 13, Teal, 70);
+            Text($"/ {repo.Journey.Count * 3}", 342, py + 15, 13, Teal, 70);
             // 메뉴
             float by = menuTop;
             int stage = FirstOpen(Mode.Puzzle);
-            BigButton(Action.Play, total == 0 ? "퍼즐 시작" : "퍼즐 이어하기", $"스테이지 {stage + 1}", by, Lime);
-            BigButton(Action.PlayRescue, "별 구출", $"구출 {FirstOpen(Mode.Rescue) + 1}", by + 70, Blue);
+            {   // 이어하기 + 스테이지 목록
+                float dy = Button(Action.Play, Center - 42, by, 232, 62);
+                Shell(Center - 42, by + dy, 228, 56, Lime, 28);
+                Text(total == 0 ? "퍼즐 시작" : "퍼즐 이어하기", Center - 42, by + dy - 8, 25, Ink, 228);
+                Text(StageName(stage), Center - 42, by + dy + 15, 15, Teal, 228);
+                float d2 = Button(Action.Stages, Center + 118, by, 80, 62);
+                Shell(Center + 118, by + d2, 76, 56, Paper, 28);
+                Text("목록", Center + 118, by + d2, 21, Ink, 76);
+            }
+            HalfButton(Action.Rank, "랭킹", -1, by + 70, Blue, false);
+            HalfButton(Action.Goals, "도전 과제", 1, by + 70, C(0xbfe6a0), goalBadge);
             BigButton(Action.Together, "같이 하기", "온라인 대전, 연습, 둘이서", by + 140, Gold);
             int next = Skins.NextGoal(total);
             BigButton(Action.Effects, "효과 스킨", next < 0 ? "모두 모았어요!" : $"다음 스킨까지 별 {next - total}개", by + 210, C(0xffd1dc), 0, skinBadge);

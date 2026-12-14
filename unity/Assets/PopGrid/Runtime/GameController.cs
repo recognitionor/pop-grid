@@ -13,7 +13,7 @@ namespace PopGrid
         public bool checkRemote = true;
 
         enum Mode { Puzzle, Rescue, Versus, Online }
-        enum Panel { None, Stages, Settings, Guide, Result, Effects, Home, Together, Matching, Records }
+        enum Panel { None, Stages, Settings, Guide, Result, Effects, Home, Together, Matching, Records, Rank, Goals }
         Mode mode, tab;
         Panel panel;
         int index, page;
@@ -33,7 +33,7 @@ namespace PopGrid
         bool Versus => mode == Mode.Versus;
         bool Cpu => Versus && ai != AiLevel.Off && match.Turn == 2;
         bool Quiet => view.reducedMotion;
-        List<LevelDef> Pack(Mode m) => m == Mode.Rescue ? repo.Rescue : repo.Puzzle;
+        List<LevelDef> Pack(Mode m) => m == Mode.Rescue ? repo.Rescue : repo.Journey;
         List<LevelDef> Levels => Pack(mode);
 
         void Awake()
@@ -74,7 +74,7 @@ namespace PopGrid
             Open(Panel.None);
             done = false;
             earned = 0;
-            hist.Clear();
+            hist.Clear(); moves.Clear(); clearInfo = null; newGoals.Clear(); newSkins.Clear();
             ClearHint();
             fx.StopAll();
             sound.Stop();
@@ -176,18 +176,18 @@ namespace PopGrid
         {
             if (OnlineTap(i)) return;
             if (done || panel != Panel.None || !board.CanTap(i)) return;
-            bool goal = mode == Mode.Rescue && board.GoalTap(i, def.T);
+            bool goal = !Versus && def.IsRescue && board.GoalTap(i, def.T);
             if (hint != null)
             {
                 if (hint[hintStep] == i && ++hintStep < hint.Count) view.SetHint(hint[hintStep]);
                 else ClearHint();
             }
-            if (!Versus) hist.Push(board.Clone());
+            if (!Versus) { hist.Push(board.Clone()); moves.Add(i); }
             var changes = Versus ? match.Play(i) : board.Tap(i);
             tapAt = Time.time;
             float impact = PlayTap(i, changes, effects.Shot, true);
             aiAt = impact + .85f;
-            done = Versus ? match.Over : goal || mode == Mode.Puzzle && board.Cleared();
+            done = Versus ? match.Over : def.IsRescue ? goal : board.Cleared();
             if (!done) return;
             if (!Versus)
             {
@@ -196,6 +196,8 @@ namespace PopGrid
                 Progress.Record(def.id, earned);
                 newSkins = Skins.NewlyUnlocked(before, Progress.Total());
                 if (newSkins.Count > 0) skinBadge = true;
+                CheckGoals();
+                SubmitClear();
                 if (!Quiet) fx.PlayClear(impact + .32f, effects.Clear, earned);
             }
             resultAt = impact + (Quiet ? .15f : Versus ? .62f : .32f + FxView.ClearDuration(effects.Clear));
@@ -230,7 +232,7 @@ namespace PopGrid
                 sol = def.IsRescue ? Solver.SolveRescue(board, def.T, depth) : Solver.Solve(board, depth);
                 if (sol == null)
                 {
-                    hist.Clear();
+                    hist.Clear(); moves.Clear();
                     Restore(def.ToBoard());
                     restarted = true;
                 }
@@ -254,8 +256,8 @@ namespace PopGrid
             if (next == Panel.Effects) BeginDemo();
             if (next == Panel.Stages)
             {
-                tab = Versus || Online ? Mode.Puzzle : mode;
-                page = tab == mode ? index / 10 : FirstOpen(tab) / 10;
+                tab = Mode.Puzzle;
+                page = (mode == Mode.Puzzle ? index : FirstOpen(tab)) / 11;
             }
             Fit();
         }
@@ -265,7 +267,7 @@ namespace PopGrid
             int value = hit.value;
             switch (hit.action)
             {
-                case Action.Undo: if (hist.Count > 0) Restore(hist.Pop()); break;
+                case Action.Undo: if (hist.Count > 0) { Restore(hist.Pop()); moves.RemoveAt(moves.Count - 1); } break;
                 case Action.Retry: LoadLevel(); break;
                 case Action.Hint: Hint(); break;
                 case Action.Stages: Open(Panel.Stages); break;
@@ -284,6 +286,9 @@ namespace PopGrid
                 case Action.Play: mode = Mode.Puzzle; index = FirstOpen(mode); LoadLevel(); break;
                 case Action.PlayRescue: mode = Mode.Rescue; index = FirstOpen(mode); LoadLevel(); break;
                 case Action.Together: Open(Panel.Together); break;
+                case Action.Rank: Open(Panel.Rank); StartCoroutine(net.FetchRank()); break;
+                case Action.RankTab: rankTab = value; break;
+                case Action.Goals: goalBadge = false; CheckGoals(); Open(Panel.Goals); break;
                 case Action.Online: case Action.Rematch: StartOnline(); break;
                 case Action.CancelSearch: LeaveOnline(); break;
                 case Action.Records: Open(Panel.Records); StartCoroutine(net.Refresh()); break;
@@ -294,7 +299,7 @@ namespace PopGrid
                     page = tab == Mode.Versus ? 0 : (mode == tab ? index : FirstOpen(tab))/10;
                     break;
                 case Action.Page: page += value; break;
-                case Action.Level: mode = tab; index = value; LoadLevel(); break;
+                case Action.Level: mode = Mode.Puzzle; index = value; LoadLevel(); break;
                 case Action.Ai:
                     ai = (AiLevel)value;
                     PlayerPrefs.SetInt("pg.ai", value);

@@ -80,3 +80,25 @@ export function eloDelta(r, ro, score, games) {
   const e = 1 / (1 + Math.pow(10, (ro - r) / 400));
   return Math.round(k * (score - e));
 }
+
+// ---- 퍼즐 기록 검증: 보낸 수 순서를 그대로 다시 둬 봄 (벽·얼음 포함, 판 크기 자유) ----
+const OFFS = [[0, 0, 3], [-1, 0, 2], [1, 0, 2], [0, -1, 2], [0, 1, 2], [-1, -1, 1], [-1, 1, 1], [1, -1, 1], [1, 1, 1]];
+/** 반환: 유효하면 받은 별 개수(1~3), 아니면 0. 마지막 수에 정확히 끝나야 하고 그 전에 끝나면 안 됨. */
+export function replay(L, moves) {
+  const N = L.N, nc = N * N, v = L.v.slice(), ice = L.ice.slice(), wall = L.wall, T = L.T;
+  if (!Array.isArray(moves) || moves.length < 1 || moves.length > 3000) return 0;
+  for (let k = 0; k < moves.length; k++) {
+    const i = moves[k]; if (!Number.isInteger(i) || i < 0 || i >= nc || wall[i]) return 0;
+    const r = (i / N) | 0, c = i % N, popped = [];
+    for (const [dr, dc, a] of OFFS) {
+      const rr = r + dr, cc = c + dc; if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
+      const t = rr * N + cc; if (wall[t]) continue;
+      const nv = v[t] + a; if (nv > 3) { v[t] = 0; ice[t] = 0; popped.push(t); } else v[t] = nv;
+    }
+    const last = k === moves.length - 1;
+    const done = T && T.length ? (popped.length === T.length && popped.every(t => T.includes(t))) : (v.every(x => !x) && ice.every(x => !x));
+    if (done !== last) return 0;
+  }
+  const u = moves.length;
+  return u <= L.par ? 3 : L.next <= 0 ? 2 : u <= L.next ? 2 : 1;
+}

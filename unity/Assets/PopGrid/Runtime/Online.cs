@@ -27,6 +27,9 @@ namespace PopGrid
     [Serializable] public class RecentGame { public double at; public string opp; public int oppRating, me, them, delta; public string result; }
     [Serializable] public class OnlineProfile { public string id, nick; public int rating, w, l, d, games; public RecentGame[] recent; }
     [Serializable] class Account { public string id, token, nick; public int rating; }
+    [Serializable] public class ClearInfo { public bool ok; public int stars, total, moves; public string nick; public bool mine, isNew; }
+    [Serializable] public class RankRow { public string nick, extra; public int value; public bool me; }
+    [Serializable] public class RankData { public RankRow[] rating, stars, troll; public int myRating, myStars, myTroll, myTrollCount; }
 
     // ---------- WebSocket (WebGL은 브라우저 다리, 그 외는 .NET) ----------
     public interface ISocket { int State { get; } void Send(string s); string Poll(); void Close(); }   // State: 0 연결 중, 1 열림, 3 닫힘
@@ -102,6 +105,31 @@ namespace PopGrid
         string Q => $"id={acct.id}&token={acct.token}";
         public string MatchUrl => Base.Replace("https://", "wss://") + "/match?" + Q;
         public string RoomUrl(string room) => Base.Replace("https://", "wss://") + "/room/" + room + "?" + Q;
+
+        public RankData Rank { get; private set; }
+
+        /// <summary>클리어 기록 보내기: 서버가 수 순서를 다시 둬 보고 별·최다 수 기록을 갱신</summary>
+        public IEnumerator SubmitClear(string level, int[] moves, Action<ClearInfo> done)
+        {
+            if (acct == null) yield break;
+            var body = System.Text.Encoding.UTF8.GetBytes("{\"level\":\"" + level + "\",\"moves\":[" + string.Join(",", moves) + "]}");
+            using var req = new UnityWebRequest(Base + "/clear?" + Q, "POST") { uploadHandler = new UploadHandlerRaw(body), downloadHandler = new DownloadHandlerBuffer() };
+            req.SetRequestHeader("content-type", "application/json");
+            yield return req.SendWebRequest();
+            if (req.result != UnityWebRequest.Result.Success) yield break;
+            ClearInfo r = null; try { r = JsonUtility.FromJson<ClearInfo>(req.downloadHandler.text); } catch { }
+            if (r != null && r.ok) done?.Invoke(r);
+        }
+
+        public IEnumerator FetchRank(Action done = null)
+        {
+            if (acct == null) yield break;
+            using var req = UnityWebRequest.Get(Base + "/rank?" + Q);
+            yield return req.SendWebRequest();
+            if (req.result != UnityWebRequest.Result.Success) yield break;
+            try { Rank = JsonUtility.FromJson<RankData>(req.downloadHandler.text); } catch { }
+            done?.Invoke();
+        }
 
         public OnlineService()
         {

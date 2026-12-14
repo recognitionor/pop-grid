@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { vsTap, aiMove, newBoard, count, TOTAL_MOVES, eloDelta, nickname } from "../src/rules.js";
+import { vsTap, aiMove, newBoard, count, TOTAL_MOVES, eloDelta, nickname, replay } from "../src/rules.js";
 const G = JSON.parse(readFileSync(new URL("../../design/golden.json", import.meta.url)));
 
 test("대전 탭 120개가 웹 엔진과 같음", () => {
@@ -37,4 +37,18 @@ test("컴퓨터 강도: 보통 > 쉬움, 어려움 > 보통", () => {
 test("Elo / 닉네임", () => {
   assert.ok(eloDelta(1000, 1000, 1, 20) > 0 && eloDelta(1000, 1000, 0, 20) < 0 && eloDelta(1000, 1000, 0.5, 20) === 0);
   assert.match(nickname(), /^\S+ \S+ \d{3}$/);
+});
+
+test("퍼즐 기록 검증: 저장된 정답은 별 3개, 틀린 순서·중간에 끝나는 순서는 거절", () => {
+  const LV = JSON.parse(readFileSync(new URL("../src/levels.json", import.meta.url)));
+  const ALL = JSON.parse(readFileSync(new URL("../../design/levels.json", import.meta.url)));
+  const sol = Object.fromEntries([...ALL.puzzle, ...ALL.rescue].map(d => [d.id, d.sol]));
+  let n = 0;
+  for (const [id, L] of Object.entries(LV)) {
+    n++; assert.equal(replay(L, sol[id]), 3, id);
+    assert.equal(replay(L, sol[id].slice(0, -1)), 0, id + " 덜 둠");
+    assert.equal(replay(L, [...sol[id], sol[id][0]]), 0, id + " 끝난 뒤 더 둠");
+    assert.equal(replay(L, []), 0); assert.equal(replay(L, [999]), 0);
+  }
+  assert.equal(n, 220);
 });

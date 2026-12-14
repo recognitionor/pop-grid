@@ -19,6 +19,9 @@ namespace PopGrid
         public string Source { get; private set; } = "";      // "내장" 또는 "원격 캐시"
         public List<LevelDef> Puzzle { get; } = new List<LevelDef>();
         public List<LevelDef> Rescue { get; } = new List<LevelDef>();
+        /// <summary>진행 순서: 장마다 일반 10판 + 보스(별 구출) 1판. 보스 목록은 Resources/Levels/bosses.json</summary>
+        public List<LevelDef> Journey { get; } = new List<LevelDef>();
+        [Serializable] class BossList { public string[] bosses; }
 
         static string CacheDir => Path.Combine(Application.persistentDataPath, "levels");
 
@@ -66,6 +69,14 @@ namespace PopGrid
             }
             Puzzle.Sort((a, b) => a.stage.CompareTo(b.stage)); Rescue.Sort((a, b) => a.stage.CompareTo(b.stage));
             DataVersion = m.dataVersion;
+            Journey.Clear();
+            var bl = Resources.Load<TextAsset>("Levels/bosses");
+            var bosses = bl ? JsonUtility.FromJson<BossList>(bl.text).bosses : new string[0];
+            for (int i = 0; i < Puzzle.Count; i++)
+            {
+                Journey.Add(Puzzle[i]);
+                if (i % 10 == 9 && i / 10 < bosses.Length) { var b = Rescue.Find(d => d.id == bosses[i / 10]); if (b != null) Journey.Add(b); }
+            }
         }
 
         /// <summary>원격 확인. 새 데이터를 받아 캐시에 넣었으면 onDone(true). 다음 Load()부터 적용.</summary>

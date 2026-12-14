@@ -39,6 +39,24 @@ namespace PopGrid.Tests
         }
 
         [Test]
+        public void Journey_TenStagesThenBoss()
+        {
+            var repo = new LevelRepository(); repo.LoadBundled();
+            Assert.That(repo.Journey.Count, Is.EqualTo(220));
+            var ids = new System.Collections.Generic.HashSet<string>();
+            for (int i = 0; i < repo.Journey.Count; i++)
+            {
+                Assert.That(repo.Journey[i].IsRescue, Is.EqualTo(i % 11 == 10), "11번째마다 보스: " + i);
+                Assert.That(ids.Add(repo.Journey[i].id), "중복 없음");
+            }
+            Assert.That(repo.Journey[10].T.Length, Is.EqualTo(1), "첫 보스는 별 1칸");
+            var c = JsonUtility.FromJson<ClearInfo>("{\"ok\":true,\"stars\":3,\"total\":9,\"moves\":37,\"nick\":\"졸린 올챙이 204\",\"mine\":true,\"isNew\":true}");
+            Assert.That(c.ok && c.mine && c.isNew && c.moves == 37);
+            var r = JsonUtility.FromJson<RankData>("{\"rating\":[],\"stars\":[{\"nick\":\"a\",\"value\":3,\"extra\":\"\",\"me\":true}],\"troll\":[],\"myStars\":1,\"myTrollCount\":2}");
+            Assert.That(r.stars[0].me && r.myStars == 1 && r.myTrollCount == 2);
+        }
+
+        [Test]
         public void ServerMessages_Parse()
         {
             var st = JsonUtility.FromJson<ServerMsg>("{\"type\":\"state\",\"you\":2,\"players\":[{\"nick\":\"졸린 올챙이 482\",\"rating\":1000},{\"nick\":\"신난 수달 101\",\"rating\":1012}],\"v\":[" + string.Join(",", new int[25]) + "],\"own\":[" + string.Join(",", new int[25]) + "],\"turn\":1,\"left\":20,\"deadline\":1700000020000,\"now\":1700000000000}");

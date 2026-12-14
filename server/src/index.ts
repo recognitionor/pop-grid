@@ -7,9 +7,10 @@
 //
 // 상대가 없으면 BOT_AFTER 초 뒤 AI가 일반 플레이어처럼 매칭됨 (닉네임·점수·생각 시간). AI 여부는 서버 안에만 있고 보내지 않음.
 import { DurableObject } from "cloudflare:workers";
-import { vsTap, aiMove, newBoard, count, TOTAL_MOVES, NC, nickname, eloDelta } from "./rules.js";
+import { vsTap, aiMove, newBoard, count, TOTAL_MOVES, NC, nickname, eloDelta, replay } from "./rules.js";
+import LEVELS from "./levels.json";
 
-export interface Env { LOBBY: DurableObjectNamespace<Lobby>; ROOM: DurableObjectNamespace<Room>; PLAYER: DurableObjectNamespace<Player>; }
+export interface Env { LOBBY: DurableObjectNamespace<Lobby>; ROOM: DurableObjectNamespace<Room>; PLAYER: DurableObjectNamespace<Player>; BOARD: DurableObjectNamespace<Board>; }
 
 const ALARM_SLACK_MS = 60, TURN_MS = 15000, FIRST_TURN_MS = 20000, START_WAIT_MS = 10000, BOT_AFTER_MS = 7000, BOT_JITTER_MS = 2000, KEEP_ROOM_MS = 5 * 60000;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "GET,POST,OPTIONS" };
@@ -59,6 +60,8 @@ export class Player extends DurableObject<Env> {
     const recent = [r, ...(await this.get<Recent[]>("recent", []))].slice(0, 20);
     const streak = vsBot ? (r.result === "lose" ? (await this.get("botLossStreak", 0)) + 1 : 0) : await this.get("botLossStreak", 0);
     await this.ctx.storage.put({ rating, [key]: (await this.get(key, 0)) + 1, games: (await this.get("games", 0)) + 1, recent, botLossStreak: streak });
+    const p = await this.profile();
+    await this.env.BOARD.get(this.env.BOARD.idFromName("main")).player(p.id, p.nick, p.rating, p.w, p.l, p.d);
     return rating;
   }
 }
@@ -67,6 +70,51 @@ async function auth(env: Env, url: URL): Promise<Profile | null> {
   const id = url.searchParams.get("id") ?? "", token = url.searchParams.get("token") ?? "";
   if (!/^[a-z0-9]{12}$/.test(id) || token.length < 16) return null;
   return env.PLAYER.get(env.PLAYER.idFromName(id)).verify(await sha256(token));
+}
+
+// ───────────────────────── 기록판 (랭킹 · 스테이지별 최다 수 기록) ─────────────────────────
+export class Board extends DurableObject<Env> {
+  sql: SqlStorage;
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env); this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS p(id TEXT PRIMARY KEY, nick TEXT, rating INT DEFAULT 1000, w INT DEFAULT 0, l INT DEFAULT 0, d INT DEFAULT 0, stars INT DEFAULT 0)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS s(id TEXT, level TEXT, stars INT, PRIMARY KEY(id, level))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS m(level TEXT PRIMARY KEY, id TEXT, nick TEXT, moves INT, at INT)");
+  }
+  async player(id: string, nick: string, rating: number, w: number, l: number, d: number) {
+    this.sql.exec("INSERT INTO p(id,nick,rating,w,l,d) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nick=excluded.nick, rating=excluded.rating, w=excluded.w, l=excluded.l, d=excluded.d", id, nick, rating, w, l, d);
+  }
+  /** 검증된 클리어: 별 갱신 + 그 판의 최다 수 기록 갱신 */
+  async clear(id: string, nick: string, level: string, stars: number, moves: number) {
+    this.sql.exec("INSERT INTO p(id,nick) VALUES(?,?) ON CONFLICT(id) DO NOTHING", id, nick);
+    this.sql.exec("INSERT INTO s(id,level,stars) VALUES(?,?,?) ON CONFLICT(id,level) DO UPDATE SET stars=MAX(stars,excluded.stars)", id, level, stars);
+    const total = (this.sql.exec("SELECT COALESCE(SUM(stars),0) t FROM s WHERE id=?", id).one() as any).t as number;
+    this.sql.exec("UPDATE p SET stars=? WHERE id=?", total, id);
+    const cur = this.sql.exec("SELECT id,nick,moves FROM m WHERE level=?", level).toArray()[0] as any;
+    let isNew = false;
+    if (!cur || moves > cur.moves) { this.sql.exec("INSERT INTO m(level,id,nick,moves,at) VALUES(?,?,?,?,?) ON CONFLICT(level) DO UPDATE SET id=excluded.id, nick=excluded.nick, moves=excluded.moves, at=excluded.at", level, id, nick, moves, Date.now()); isNew = true; }
+    const rec = isNew ? { id, nick, moves } : cur;
+    return { ok: true, stars, total, moves: rec.moves, nick: rec.nick, mine: rec.id === id, isNew };
+  }
+  async records(id: string) {
+    return { list: this.sql.exec("SELECT level, moves, nick, id FROM m").toArray().map((r: any) => ({ level: r.level, moves: r.moves, nick: r.nick, mine: r.id === id })) };
+  }
+  async rank(id: string) {
+    const row = (r: any, value: number, extra: string) => ({ nick: r.nick, value, extra, me: r.id === id });
+    const rating = this.sql.exec("SELECT * FROM p WHERE w+l+d>0 ORDER BY rating DESC LIMIT 8").toArray().map((r: any) => row(r, r.rating, `${r.w}승 ${r.l}패`));
+    const stars = this.sql.exec("SELECT * FROM p WHERE stars>0 ORDER BY stars DESC LIMIT 8").toArray().map((r: any) => row(r, r.stars, ""));
+    const troll = this.sql.exec("SELECT id, nick, COUNT(*) c, MAX(moves) best FROM m GROUP BY id ORDER BY c DESC, best DESC LIMIT 8").toArray().map((r: any) => row(r, r.c, `최고 ${r.best}수`));
+    const me = this.sql.exec("SELECT * FROM p WHERE id=?", id).toArray()[0] as any;
+    const mine = (this.sql.exec("SELECT COUNT(*) c FROM m WHERE id=?", id).one() as any).c as number;
+    const one = (q: string, ...a: any[]) => ((this.sql.exec(q, ...a).one() as any).c as number) + 1;
+    return {
+      rating, stars, troll,
+      myRating: me && me.w + me.l + me.d > 0 ? one("SELECT COUNT(*) c FROM p WHERE w+l+d>0 AND rating>?", me.rating) : 0,
+      myStars: me && me.stars > 0 ? one("SELECT COUNT(*) c FROM p WHERE stars>?", me.stars) : 0,
+      myTroll: mine > 0 ? one("SELECT COUNT(*) c FROM (SELECT id, COUNT(*) n FROM m GROUP BY id) WHERE n>?", mine) : 0,
+      myTrollCount: mine,
+    };
+  }
 }
 
 // ───────────────────────── 대기실 ─────────────────────────
@@ -284,6 +332,17 @@ export default {
     }
     if (url.pathname === "/me") {
       const p = await auth(env, url); return p ? json(p) : json({ error: "auth" }, 401);
+    }
+    if (url.pathname === "/clear" && req.method === "POST") {
+      const p = await auth(env, url); if (!p) return json({ error: "auth" }, 401);
+      let body: any; try { body = await req.json(); } catch { return json({ error: "body" }, 400); }
+      const L = (LEVELS as any)[body?.level]; if (!L) return json({ error: "level" }, 400);
+      const stars = replay(L, body.moves); if (!stars) return json({ error: "invalid" }, 400);
+      return json(await env.BOARD.get(env.BOARD.idFromName("main")).clear(p.id, p.nick, body.level, stars, body.moves.length));
+    }
+    if (url.pathname === "/records" || url.pathname === "/rank") {
+      const p = await auth(env, url); const b = env.BOARD.get(env.BOARD.idFromName("main"));
+      return json(url.pathname === "/rank" ? await b.rank(p?.id ?? "") : await b.records(p?.id ?? ""));
     }
     if (url.pathname === "/match" || url.pathname.startsWith("/room/")) {
       if (req.headers.get("upgrade") !== "websocket") return new Response("websocket only", { status: 426 });

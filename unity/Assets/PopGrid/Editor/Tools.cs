@@ -51,6 +51,8 @@ namespace PopGrid.EditorTools
 
             PlayerSettings.companyName = "PopGrid"; PlayerSettings.productName = "Pop Grid Drops";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+            PlayerSettings.SplashScreen.show = false;            // 유니티 로고 시작 화면 끔 (Unity 6부터 무료 라이선스도 가능)
+            PlayerSettings.SplashScreen.showUnityLogo = false;
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;  // 정적 호스팅에서 헤더 설정 없이 동작
             PlayerSettings.WebGL.decompressionFallback = false;
             PlayerSettings.WebGL.dataCaching = true;

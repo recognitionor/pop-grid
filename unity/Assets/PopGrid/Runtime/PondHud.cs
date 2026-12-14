@@ -6,7 +6,7 @@ namespace PopGrid
     public sealed partial class GameController
     {
         enum Action { None, Stages, Settings, Guide, Retry, Undo, Hint, Next, Close, Tab, Page, Level, Ai, Sound, Numbers, Motion, Effects, EffectTab, ChooseFx, ApplyFx,
-            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch, Music }
+            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch, Music, Rank, RankTab, Goals }
         struct HitBox { public Action action; public int value; public Rect rect; }
         readonly List<HitBox> buttons = new List<HitBox>(32);
         HitBox pressed;
@@ -164,7 +164,8 @@ namespace PopGrid
             float y = 47 + extra*.19f;
             Round(Action.Home,grid,49,y);
             Round(Action.Settings,gear,371,y);
-            Title(Online ? "온라인 대전" : Versus ? (ai == 0 ? "둘이서 대전" : "연습 (" + Practice[(int)ai-1] + ")") : (mode == Mode.Rescue ? "별 구출 " : "스테이지 ") + (index+1),Center,y,36);
+            Title(Online ? "온라인 대전" : Versus ? (ai == 0 ? "둘이서 대전" : "연습 (" + Practice[(int)ai-1] + ")") : StageName(index),Center,y,36);
+            if (!Versus && !Online) Button(Action.Stages,Center,y,200,50);   // 제목을 누르면 스테이지 목록
             y = boardY-Side*.5f-67-extra*.1f;
             Shell(223,y,316,78,Paper,26);
             float bob = Quiet ? 0 : Mathf.Sin(Time.time*2.7f)*2 - 8*Mathf.Sin(Mathf.Clamp01((Time.time-tapAt)*3)*Mathf.PI);
@@ -282,11 +283,13 @@ namespace PopGrid
         {
             float y = H*.5f;
             Shell(Center,y,372,440,Paper);
-            string title = panel==Panel.Settings ? "설정" : panel==Panel.Guide ? "놀이 방법" : panel==Panel.Together ? "같이 하기" : panel==Panel.Records ? "전적" : "게임 선택";
+            string title = panel==Panel.Settings ? "설정" : panel==Panel.Guide ? "놀이 방법" : panel==Panel.Together ? "같이 하기" : panel==Panel.Records ? "전적" : panel==Panel.Rank ? "랭킹" : panel==Panel.Goals ? "도전 과제" : "스테이지 선택";
             Text(title,Center,y-178,31,Ink);
             if (panel==Panel.Stages) Stages(y);
             else if (panel==Panel.Together) Together(y);
             else if (panel==Panel.Records) Records(y);
+            else if (panel==Panel.Rank) RankPanel(y);
+            else if (panel==Panel.Goals) GoalsPanel(y);
             else if (panel==Panel.Settings)
             {
                 Toggle(Action.Sound,"효과음",sound.Enabled,y-122);
@@ -332,34 +335,33 @@ namespace PopGrid
             }
         }
 
+        // 한 쪽 = 한 장: 일반 10판 + 보스 1판
         void Stages(float y)
         {
-            for (int k=0; k<3; k++)
-                Pill(Action.Tab,Modes[k],100+110*k,y-114,100,(int)tab==k ? Gold : C(0xd7eee3),k,18);
-            if (tab == Mode.Versus)
-            {
-                Text("한 기기에서 둘이서",Center,y-53,20,Teal);
-                Pill(Action.Ai,Opponents[0],Center,y-7,194,ai==0 ? Gold : Lime);
-                Text("컴퓨터와 대전",Center,y+51,20,Teal);
-                for (int k=1;k<=3;k++)
-                    Pill(Action.Ai,Opponents[k],100+110*(k-1),y+96,95,(int)ai==k ? Gold : C(0x94dfce),k);
-                return;
-            }
-            var levels = Pack(tab);
-            int start = page*10;
-            int last = (levels.Count-1)/10;
-            if (page>0) Pill(Action.Page,"이전",86,y-48,70,White,-1,17);
-            if (page<last) Pill(Action.Page,"다음",334,y-48,70,White,1,17);
-            Text($"{page+1}장  /  {last+1}장",Center,y-48,20,Ink);
-            for (int k=0; k<10 && start+k<levels.Count; k++)
+            var levels = repo.Journey;
+            int start = page*11;
+            int last = (levels.Count-1)/11;
+            if (page>0) Pill(Action.Page,"이전",86,y-112,70,White,-1,17);
+            if (page<last) Pill(Action.Page,"다음",334,y-112,70,White,1,17);
+            Text($"{page+1}장  /  {last+1}장",Center,y-112,20,Ink);
+            for (int k=0; k<11 && start+k<levels.Count; k++)
             {
                 int n = start+k;
-                float x = 80+65*(k%5);
-                float row = y+21+72*(k/5);
-                row += Button(Action.Level,x,row,61,65,n);
-                Shell(x,row,54,55,mode==tab && index==n ? Gold : C(0xdcf5de),15);
-                Text((n+1).ToString(),x,row-6,20,Ink);
+                bool boss = levels[n].IsRescue;
+                float x = boss ? Center : 80+65*(k%5);
+                float row = boss ? y+102 : y-44+70*(k/5);
+                row += Button(Action.Level,x,row,boss ? 300 : 61,boss ? 56 : 65,n);
+                bool here = mode==Mode.Puzzle && index==n;
                 int best = Progress.Stars(levels[n].id);
+                if (boss)
+                {
+                    Shell(x,row,294,48,here ? Gold : C(0xffd1dc),20);
+                    Text(StageName(n),x-50,row,21,Ink,150);
+                    for (int j=0;j<3;j++) Pic(star,x+50+j*22,row,20,j<best ? White : new Color(.25f,.4f,.4f,.33f));
+                    continue;
+                }
+                Shell(x,row,54,55,here ? Gold : C(0xdcf5de),15);
+                Text((n-page+1).ToString(),x,row-6,20,Ink);
                 for (int j=0;j<3;j++) Pic(star,x+(j-1)*14,row+12,15,j<best ? White : new Color(.25f,.4f,.4f,.33f));
             }
         }
@@ -389,7 +391,7 @@ namespace PopGrid
             }
             else
             {
-                Text(def.IsRescue ? "별 구출 성공!" : "스테이지 완료!",Center,y-95,32,Ink);
+                Text(def.IsRescue ? "보스 격파!" : "스테이지 완료!",Center,y-95,32,Ink);
                 for (int k=0;k<3;k++)
                 {
                     float u = Quiet ? 1 : Mathf.Clamp01((t-k*.115f)/.29f);
@@ -411,13 +413,7 @@ namespace PopGrid
                  Versus ? "한 판 더" : last ? "홈으로" : "다음 스테이지",Center,y+90,247,Lime);
             Text(Versus ? "같이 하기" : "다시 하기",Center,y+142,19,Ink);
             Button(Versus ? Action.Together : Action.Retry,Center,y+142,160,44);
-            if (!Versus && newSkins.Count > 0)
-            {   // 새 효과 획득
-                float by = y+205;
-                float dy = Button(Action.Effects,Center,by,336,52);
-                Shell(Center,by+dy,330,46,C(0xffd1dc),22);
-                Text("새 효과 획득!  " + string.Join(", ", newSkins) + "  >",Center,by+dy,19,Ink);
-            }
+            if (!Versus) ResultBanners(y);
         }
     }
 }
