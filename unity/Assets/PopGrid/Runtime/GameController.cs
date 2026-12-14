@@ -276,7 +276,7 @@ namespace PopGrid
                     if (Online && !done)
                     {
                         if (Time.time - leaveAskAt < 2.5f) LeaveOnline();
-                        else { leaveAskAt = lockMsgAt = Time.time; lockMsg = "한 번 더 누르면 나가요 · 남은 수는 자동으로 둬요"; }
+                        else { leaveAskAt = lockMsgAt = Time.time; lockMsg = "한 번 더 누르면 나가요, 남은 수는 자동으로 둬요"; }
                     }
                     else if (Online) LeaveOnline();
                     else { CancelPress(); fx.StopAll(); Open(Panel.Home); }

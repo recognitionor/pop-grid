@@ -115,7 +115,6 @@ namespace PopGrid
         {
             float y = boardY;
             Title("효과 스킨",Center,y-278-(H-746)*.20f,33);
-            ToastLine(y+270);
             Pill(Action.EffectTab,"탭 효과",128,y-225,148,demoClear ? Paper : Gold,0);
             Pill(Action.EffectTab,"완료 효과",292,y-225,148,demoClear ? Gold : Paper,1);
             Fill(Center,y-177,270,32,Ink);
@@ -142,7 +141,9 @@ namespace PopGrid
             string summary = Quiet ? "움직임 줄이기 사용 중  /  게임 연출은 꺼져요" :
                 $"탭   {FxView.ShotNames[(int)draft.Shot]}     /     완료   {FxView.ClearNames[(int)draft.Clear]}";
             Fill(Center,y+312,337,34,Ink);
-            Text(summary,Center,y+312,16,White);
+            bool toast = Time.time - lockMsgAt < 2.2f;   // 잠긴 스킨 안내는 요약 줄 자리에 잠깐 (버튼과 겹치지 않게)
+            if (toast) Fill(Center,y+312,337,34,Coral);
+            Text(toast ? lockMsg : summary,Center,y+312,16,toast ? Ink : White);
             Pill(Action.Settings,"취소",116,y+365,117,Paper);
             Pill(Action.ApplyFx,"적용하고 계속",277,y+365,175,Lime);
         }

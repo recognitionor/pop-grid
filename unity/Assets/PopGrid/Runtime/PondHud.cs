@@ -138,7 +138,7 @@ namespace PopGrid
             if (Event.current.type != EventType.Repaint || board == null) return;
             label ??= new GUIStyle { alignment = TextAnchor.MiddleCenter, font = font, richText = false };
             buttons.Clear();
-            if (panel == Panel.Home) { HomeScreen(); ToastLine(H-36); return; }
+            if (panel == Panel.Home) { HomeScreen(); return; }
             if (panel == Panel.Matching) { MatchingScreen(); return; }
             if (panel == Panel.Effects) { EffectPicker(); return; }
             if (HomeBehind) HomeScreen();
@@ -164,7 +164,7 @@ namespace PopGrid
             float y = 47 + extra*.19f;
             Round(Action.Home,grid,49,y);
             Round(Action.Settings,gear,371,y);
-            Title(Online ? "온라인 대전" : Versus ? (ai == 0 ? "둘이서 대전" : "연습 · " + Practice[(int)ai-1]) : (mode == Mode.Rescue ? "별 구출 " : "스테이지 ") + (index+1),Center,y,36);
+            Title(Online ? "온라인 대전" : Versus ? (ai == 0 ? "둘이서 대전" : "연습 (" + Practice[(int)ai-1] + ")") : (mode == Mode.Rescue ? "별 구출 " : "스테이지 ") + (index+1),Center,y,36);
             y = boardY-Side*.5f-67-extra*.1f;
             Shell(223,y,316,78,Paper,26);
             float bob = Quiet ? 0 : Mathf.Sin(Time.time*2.7f)*2 - 8*Mathf.Sin(Mathf.Clamp01((Time.time-tapAt)*3)*Mathf.PI);
@@ -258,12 +258,12 @@ namespace PopGrid
             }
             Fill(348,y,28,28,Paper);
             Text("?",348,y,21,Ink);
+            if (Time.time - lockMsgAt < 2.2f && Online) { Fill(Center,y,336,44,Coral,22); Text(lockMsg,Center,y,16,Ink); }   // 안내 띠 자리에 잠깐 (? 아이콘 위에)
             Button(Action.Guide,Center,y,332,path ? 61 : 44);
             y += 74 + (H-746)*.14f;
             if (Online)
             {
                 Pill(Action.Home,"나가기",Center,y,170,Paper);
-                ToastLine(y-44);
             }
             else if (Versus)
             {
@@ -326,7 +326,7 @@ namespace PopGrid
             else
             {
                 Text(def.IsRescue ? $"별 {def.T.Length}칸만 동시에 터뜨리면 성공!" : "나무는 벽이에요. 얼음도 터뜨려 주세요.",Center,y+55,18,Ink);
-                Text($"별 3개는 {def.par}수 이내  ·  별 2개는 " + (def.next>0 ? $"{def.next}수 이내" : "그 이상"),Center,y+90,18,Ink);
+                Text($"별 3개는 {def.par}수 이내  /  별 2개는 " + (def.next>0 ? $"{def.next}수 이내" : "그 이상"),Center,y+90,18,Ink);
                 Text("수 제한은 없어요.",Center,y+118,16,Teal);
             }
         }
@@ -396,7 +396,7 @@ namespace PopGrid
                     Pic(star,Center+(k-1)*72,y-(k==1 ? 33 : 21),b*(k==1 ? 88 : 69),
                         k<earned ? White : new Color(.2f,.4f,.5f,.35f));
                 }
-                Text($"{hist.Count}수로 성공   ·   최소 {def.par}수",Center,y+35,20,Teal);
+                Text($"{hist.Count}수로 성공   /   최소 {def.par}수",Center,y+35,20,Teal);
             }
             if (Online)
             {
@@ -415,7 +415,7 @@ namespace PopGrid
                 float by = y+205;
                 float dy = Button(Action.Effects,Center,by,336,52);
                 Shell(Center,by+dy,330,46,C(0xffd1dc),22);
-                Text("새 효과 획득!  " + string.Join(", ", newSkins) + "  ›",Center,by+dy,19,Ink);
+                Text("새 효과 획득!  " + string.Join(", ", newSkins) + "  >",Center,by+dy,19,Ink);
             }
         }
     }

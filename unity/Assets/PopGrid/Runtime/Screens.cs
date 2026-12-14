@@ -150,7 +150,7 @@ namespace PopGrid
             Shell(Center, py, 332, 62, Paper, 26);
             int total = Progress.Total();
             Text(net.Ready && net.Nick != "" ? net.Nick : "새 친구", 150, py - 11, 20, Ink, 240);
-            Text(net.Profile != null ? $"대전 점수 {net.Rating}" : net.Error != "" ? "오프라인" : "연결 중…", 150, py + 13, 15, Teal, 240);
+            Text(net.Profile != null ? $"대전 점수 {net.Rating}" : net.Error != "" ? "오프라인" : "연결 중...", 150, py + 13, 15, Teal, 240);
             Pic(star, 300, py, 34, White);
             Text(total.ToString(), 342, py - 7, 22, Ink, 70);
             Text("/ 900", 342, py + 15, 13, Teal, 70);
@@ -159,7 +159,7 @@ namespace PopGrid
             int stage = FirstOpen(Mode.Puzzle);
             BigButton(Action.Play, total == 0 ? "퍼즐 시작" : "퍼즐 이어하기", $"스테이지 {stage + 1}", by, Lime);
             BigButton(Action.PlayRescue, "별 구출", $"구출 {FirstOpen(Mode.Rescue) + 1}", by + 70, Blue);
-            BigButton(Action.Together, "같이 하기", "온라인 대전 · 연습 · 둘이서", by + 140, Gold);
+            BigButton(Action.Together, "같이 하기", "온라인 대전, 연습, 둘이서", by + 140, Gold);
             int next = Skins.NextGoal(total);
             BigButton(Action.Effects, "효과 스킨", next < 0 ? "모두 모았어요!" : $"다음 스킨까지 별 {next - total}개", by + 210, C(0xffd1dc), 0, skinBadge);
         }
@@ -167,8 +167,8 @@ namespace PopGrid
         void Together(float y)
         {
             Pill(Action.Online, "온라인 대전", Center, y - 116, 300, Gold, 0, 23);
-            Text(net.Profile != null ? $"실력이 비슷한 상대와 겨뤄요 · 내 점수 {net.Rating}" : "실력이 비슷한 상대와 겨뤄요", Center, y - 80, 15, Teal);
-            Text("연습해보기  ·  점수는 그대로예요", Center, y - 36, 18, Ink);
+            Text(net.Profile != null ? $"실력이 비슷한 상대와 겨뤄요 (내 점수 {net.Rating})" : "실력이 비슷한 상대와 겨뤄요", Center, y - 80, 15, Teal);
+            Text("연습해보기 (점수는 그대로예요)", Center, y - 36, 18, Ink);
             for (int k = 1; k <= 3; k++) Pill(Action.Ai, Practice[k - 1], 100 + 110 * (k - 1), y + 4, 95, Versus && (int)ai == k ? Gold : C(0x94dfce), k);
             Pill(Action.Ai, "둘이서 하기 (한 기기)", Center, y + 62, 250, Versus && ai == 0 ? Gold : Lime, 0, 18);
             Pill(Action.Records, "전적 보기", Center, y + 116, 170, Blue, 0, 18);
@@ -177,7 +177,7 @@ namespace PopGrid
         void Records(float y)
         {
             var p = net.Profile;
-            if (p == null) { Text(net.Error != "" ? net.Error : "불러오는 중…", Center, y - 60, 20, Teal); return; }
+            if (p == null) { Text(net.Error != "" ? net.Error : "불러오는 중...", Center, y - 60, 20, Teal); return; }
             string[] lab = { "승", "패", "무" }; int[] num = { p.w, p.l, p.d }; Color[] col = { Lime, Coral, C(0xd7eee3) };
             for (int k = 0; k < 3; k++)
             {
@@ -185,7 +185,7 @@ namespace PopGrid
                 Shell(x, y - 118, 88, 52, col[k], 20);
                 Text($"{lab[k]} {num[k]}", x, y - 118, 22, Ink);
             }
-            Text($"대전 점수 {p.rating}   ·   {p.nick}", Center, y - 76, 17, Teal);
+            Text($"대전 점수 {p.rating}   /   {p.nick}", Center, y - 76, 17, Teal);
             var list = p.recent ?? new RecentGame[0];
             if (list.Length == 0) Text("아직 대전 기록이 없어요", Center, y, 18, Teal);
             for (int k = 0; k < Mathf.Min(5, list.Length); k++)
@@ -234,8 +234,8 @@ namespace PopGrid
             Text("나", Center - 88, y - 78, 18, Ink); Text(net.Nick, Center - 88, y - 44, 17, Ink, 145); Text($"점수 {net.Rating}", Center - 88, y - 12, 15, Teal);
             Text("상대", Center + 88, y - 78, 18, Ink); Text(mc.Opp?.nick ?? "", Center + 88, y - 44, 17, Ink, 145); Text($"점수 {mc.Opp?.rating ?? 0}", Center + 88, y - 12, 15, Teal);
             Title("VS", Center, y - 40, 34);
-            Text("각자 10수 · 땅을 많이 모으면 승리!", Center, y + 70, 17, Teal);
-            Text(st == MatchClient.Phase.Playing ? "곧 시작해요" : "연결하는 중…", Center, y + 110, 18, Ink);
+            Text("각자 10수, 땅을 많이 모으면 승리!", Center, y + 70, 17, Teal);
+            Text(st == MatchClient.Phase.Playing ? "곧 시작해요" : "연결하는 중...", Center, y + 110, 18, Ink);
         }
 
         /// <summary>온라인 대전 중 미션 카드 자리: 나/상대 땅, 차례, 남은 시간</summary>
@@ -248,7 +248,7 @@ namespace PopGrid
             if (done) { Text("대전 종료", 248, y + 17, 20, Ink); return; }
             bool mine = onlineTurn == mySeat;
             float left = Mathf.Max(0, mc.SecondsUntil(onlineDeadline));
-            string who = mine ? (pendingMove ? "보내는 중…" : "내 차례!") : "상대가 생각 중이에요";
+            string who = mine ? (pendingMove ? "보내는 중..." : "내 차례!") : "상대가 생각 중이에요";
             Text(who, 222, y + 17, 20, mine ? Teal : Ink);
             Fill(337, y + 17, 46, 24, left <= 5 && mine ? Coral : C(0xd8f3df), 12);
             Text($"{Mathf.CeilToInt(left)}초", 337, y + 17, 15, Ink);
