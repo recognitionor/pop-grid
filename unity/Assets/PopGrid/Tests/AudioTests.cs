@@ -14,7 +14,9 @@ namespace PopGrid.Tests
             {
                 var a = new PondAudio(go);
                 var music = go.GetComponents<AudioSource>()[^1].clip;
-                Assert.That(music.length, Is.EqualTo(60f / 112 / 2 * 32).Within(.01f), "4마디 길이");
+                Assert.That(music.name, Is.EqualTo("music"), "받아 온 배경음악을 써야 함");
+                Assert.That(music.length, Is.EqualTo(96f).Within(.01f), "44마디(110bpm) 반복 길이");
+                foreach (var n in new[] { "tap", "grow", "pop", "ice", "click", "clear", "lose" }) Assert.That(Resources.Load<AudioClip>("Pond/Audio/" + n), Is.Not.Null, n);
                 var f = typeof(PondAudio).GetField("clips", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 var list = (System.Collections.Generic.List<AudioClip>)f.GetValue(a);
                 Assert.That(list.Count, Is.GreaterThanOrEqualTo(20));

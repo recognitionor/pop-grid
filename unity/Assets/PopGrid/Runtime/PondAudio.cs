@@ -63,13 +63,16 @@ namespace PopGrid
         }
     }
 
-    // 사용자가 고른 소리: 효과음 = "진짜 물소리" 세트, 배경음악 = "통통 마림바" (2026-12-14, design/sound-lab.html)
+    // 소리: Resources/Pond/Audio 에 녹음 음원이 있으면 그것을 쓰고(사용자가 받아 온 물소리·마림바, sounds/build.sh로 다듬음),
+    // 없는 소리는 합성음("진짜 물소리" 세트, design/sound-lab.html)으로 채움.
     public sealed class PondAudio
     {
         readonly AudioSource[] pool = new AudioSource[14];
         readonly AudioSource music;
         readonly List<AudioClip> clips = new List<AudioClip>();
         readonly AudioClip tap, click, ice, clear, win, lose, match, turn, spray, steam, bubbles, rain, drop;
+        readonly float[] growPitch = { 1, 1, 1, 1 }; readonly bool popFile;
+        static AudioClip File(string name) => Resources.Load<AudioClip>("Pond/Audio/" + name);
         readonly AudioClip[] grow = new AudioClip[4], pop = new AudioClip[6];
         int next;
 
@@ -140,7 +143,7 @@ namespace PopGrid
 
             // ── 배경음악: 통통 마림바 (112bpm, 4마디 반복. 꼬리가 처음으로 이어지게 구움) ──
             const float step = 60f / 112 / 2;
-            var bgm = Make("Marimba", step * 32, s =>
+            AudioClip bgm = Make("Marimba", step * 32, s =>
             {
                 int[][] ch = { new[] { 0, 4, 7, 12 }, new[] { 5, 9, 12, 17 }, new[] { -3, 0, 4, 9 }, new[] { -5, -1, 2, 7 } };
                 int[] arp = { 0, 2, 1, 2, 3, 2, 1, 2 };
@@ -154,16 +157,23 @@ namespace PopGrid
                     if (mel[i] >= 0) s.Marimba(t, C4(mel[i]), .2f, .3f);
                 }
             }, true);
+            // 녹음 음원으로 덮어쓰기
+            tap = File("tap") ?? tap; ice = File("ice") ?? ice; click = File("click") ?? click; clear = File("clear") ?? clear; lose = File("lose") ?? lose;
+            var g = File("grow");
+            if (g) { grow[1] = grow[2] = grow[3] = g; growPitch[1] = 1.32f; growPitch[2] = 1f; growPitch[3] = .74f; }   // 클수록 낮게
+            var pf = File("pop"); popFile = pf;
+            if (pf) for (int i = 0; i < pop.Length; i++) pop[i] = pf;
+            bgm = File("music") ?? bgm;
             music = host.AddComponent<AudioSource>();
-            music.clip = bgm; music.loop = true; music.volume = .32f; music.playOnAwake = false;
+            music.clip = bgm; music.loop = true; music.volume = .3f; music.playOnAwake = false;
             music.mute = PlayerPrefs.GetInt("pg.music", 1) == 0;
             music.Play();
         }
 
-        void Voice(AudioClip clip, float delay = 0, float volume = 1)
+        void Voice(AudioClip clip, float delay = 0, float volume = 1, float pitch = 1)
         {
             var s = pool[next++ % pool.Length];
-            s.Stop(); s.clip = clip; s.volume = volume;
+            s.Stop(); s.clip = clip; s.volume = volume; s.pitch = pitch;
             if (delay <= 0) s.Play(); else s.PlayDelayed(delay);
         }
 
@@ -186,8 +196,8 @@ namespace PopGrid
             int k = 0; bool iceHit = false;
             foreach (var c in changes)
             {
-                if (c.Popped) { Voice(pop[Mathf.Min(k, pop.Length - 1)], lead + .12f + .07f * k, .9f); k++; iceHit |= c.IceBroken; }
-                else if (c.To > 0) Voice(grow[Mathf.Clamp(c.To, 1, 3)], lead + .03f + c.Ring * .05f, .5f);
+                if (c.Popped) { Voice(pop[Mathf.Min(k, pop.Length - 1)], lead + .12f + .07f * k, .9f, popFile ? Mathf.Pow(2, Mathf.Min(k, 5) * 2 / 12f) : 1); k++; iceHit |= c.IceBroken; }
+                else if (c.To > 0) Voice(grow[Mathf.Clamp(c.To, 1, 3)], lead + .03f + c.Ring * .05f, .5f, growPitch[Mathf.Clamp(c.To, 1, 3)]);
             }
             if (iceHit) Voice(ice, lead + .12f, .8f);
         }
