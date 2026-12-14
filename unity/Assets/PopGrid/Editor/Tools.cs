@@ -168,6 +168,24 @@ namespace PopGrid.EditorTools
             Shots();
         }
 
+        /// <summary>iOS: Xcode 프로젝트를 ../Builds/iOS 로 내보냄 (자동 서명, 개인 팀). 그 뒤 xcodebuild로 기기에 설치.</summary>
+        public static void BuildIOS()
+        {
+            PlayerSettings.productName = "물방울 연못";
+            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, "com.jungheelee.pondpop");
+            PlayerSettings.iOS.appleEnableAutomaticSigning = true;
+            PlayerSettings.iOS.appleDeveloperTeamID = System.Environment.GetEnvironmentVariable("PG_TEAM") ?? "";
+            PlayerSettings.iOS.targetOSVersionString = "15.0";
+            PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.bundleVersion = "0.1.0"; PlayerSettings.iOS.buildNumber = "1";
+            var outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "iOS"));
+            var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { ScenePath }, locationPathName = outDir, target = BuildTarget.iOS, options = BuildOptions.None });
+            Debug.Log($"[PopGrid] iOS build: {r.summary.result} {r.summary.totalTime}");
+            if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+
         public static void BuildWebGL()
         {
             var outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "WebGL"));
