@@ -324,6 +324,7 @@ namespace PopGrid
                     Open(cameFromHome ? Panel.Home : Panel.None);
                     break;
                 case Action.Sound: sound.Enabled = !sound.Enabled; break;
+                case Action.Music: sound.MusicEnabled = !sound.MusicEnabled; PlayerPrefs.Save(); break;
                 case Action.Numbers:
                     showNumbers = !showNumbers;
                     PlayerPrefs.SetInt("pg.numbers", showNumbers ? 1 : 0);

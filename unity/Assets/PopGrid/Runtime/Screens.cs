@@ -55,7 +55,7 @@ namespace PopGrid
         void UpdateOnline()
         {
             mc.Update();
-            if (mc.State == MatchClient.Phase.Matched || mc.State == MatchClient.Phase.Playing) { if (matchedAt < 0) matchedAt = Time.time; }
+            if (mc.State == MatchClient.Phase.Matched || mc.State == MatchClient.Phase.Playing) { if (matchedAt < 0) { matchedAt = Time.time; sound.Match(); } }
             while (mc.Inbox.Count > 0)
             {
                 var m = mc.Inbox.Dequeue();
@@ -83,7 +83,9 @@ namespace PopGrid
             bool last = m.left == 0;
             var changes = board.VsTap(m.cell, m.by, last);   // 연출용 변화 목록 (판정은 서버 값으로 덮어씀)
             if (m.v != null) { System.Array.Copy(m.v, board.V, board.Count); System.Array.Copy(m.own, board.Own, board.Count); }
+            bool nowMine = m.turn == mySeat && onlineTurn != mySeat;
             onlineTurn = m.turn; onlineLeft = m.left; onlineDeadline = m.deadline; pendingMove = false;
+            if (nowMine && m.left > 0) sound.Turn();
             tapAt = Time.time;
             PlayTap(m.cell, changes, m.by == mySeat ? effects.Shot : ShotFx.Ripple, true);
         }
@@ -93,7 +95,7 @@ namespace PopGrid
             if (done && onlineFinal != null) return;
             onlineFinal = f; done = true;
             resultAt = Time.time + (Quiet ? .2f : 1.1f);
-            sound.Finish(resultAt - Time.time);
+            sound.Outcome(f.result, resultAt - Time.time);
             StartCoroutine(net.Refresh());
         }
 

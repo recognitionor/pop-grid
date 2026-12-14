@@ -6,7 +6,7 @@ namespace PopGrid
     public sealed partial class GameController
     {
         enum Action { None, Stages, Settings, Guide, Retry, Undo, Hint, Next, Close, Tab, Page, Level, Ai, Sound, Numbers, Motion, Effects, EffectTab, ChooseFx, ApplyFx,
-            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch }
+            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch, Music }
         struct HitBox { public Action action; public int value; public Rect rect; }
         readonly List<HitBox> buttons = new List<HitBox>(32);
         HitBox pressed;
@@ -289,11 +289,12 @@ namespace PopGrid
             else if (panel==Panel.Records) Records(y);
             else if (panel==Panel.Settings)
             {
-                Toggle(Action.Sound,"효과음",sound.Enabled,y-108);
-                Toggle(Action.Numbers,"숫자 표시",showNumbers,y-44);
-                Toggle(Action.Motion,"움직임 줄이기",Quiet,y+20);
-                Pill(Action.Effects,"효과 스킨",128,y+95,146,Gold);
-                Pill(Action.Guide,"놀이 방법",292,y+95,146,Blue);
+                Toggle(Action.Sound,"효과음",sound.Enabled,y-122);
+                Toggle(Action.Music,"배경음악",sound.MusicEnabled,y-70);
+                Toggle(Action.Numbers,"숫자 표시",showNumbers,y-18);
+                Toggle(Action.Motion,"움직임 줄이기",Quiet,y+34);
+                Pill(Action.Effects,"효과 스킨",128,y+100,146,Gold);
+                Pill(Action.Guide,"놀이 방법",292,y+100,146,Blue);
             }
             else Guide(y);
             Pill(panel==Panel.Records ? Action.Together : Action.Close,done && !cameFromHome ? "결과로" : "돌아가기",Center,y+168,208,Lime);

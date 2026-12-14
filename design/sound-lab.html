@@ -1,0 +1,272 @@
+<title>물방울 연못 소리 고르기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<style>
+/* 레이아웃: 연못 톤. 위에서부터 음량 → 연습판(직접 눌러 듣기) → 효과음 표(소리별 4세트) → 배경음악 → 고른 결과 복사 */
+:root{
+  --bg:#e6f6ee; --panel:#fffbe5; --ink:#104e5d; --mute:#4b7f86; --line:#b9dccb;
+  --teal:#087b7e; --lime:#84d544; --gold:#ffb623; --blue:#27b9ed; --coral:#ff7860; --tile:#d7f2d2;
+  --f-display:"Jua","IBM Plex Sans KR",system-ui,sans-serif; --f-body:"IBM Plex Sans KR",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0d2a31;--panel:#143b44;--ink:#e9f7ee;--mute:#9cc7c4;--line:#27555d;--tile:#1d4d55;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d2a31;--panel:#143b44;--ink:#e9f7ee;--mute:#9cc7c4;--line:#27555d;--tile:#1d4d55;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--f-body)}
+.wrap{max-width:980px;margin:0 auto;padding-block:24px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:28px}
+h1,h2{font-family:var(--f-display);font-weight:400;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,6vw,38px)} h2{font-size:23px}
+p{margin:0;color:var(--mute);max-width:64ch}
+section{display:grid;gap:12px;min-width:0}
+.card{background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:14px}
+button{font:inherit;color:var(--ink);cursor:pointer}
+.pill{font-family:var(--f-display);font-size:16px;background:var(--bg);border:2px solid var(--line);border-radius:999px;padding:6px 14px;min-height:40px}
+.pill.on{background:var(--gold);border-color:var(--gold);color:#3a2a00}
+.pill:focus-visible,.cell:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vols{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.vols label{display:grid;gap:2px;font-size:14px;color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--teal)}
+.play{display:grid;gap:14px;grid-template-columns:minmax(0,260px) minmax(0,1fr);align-items:center}
+@media (max-width:620px){.play{grid-template-columns:1fr}}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--teal);padding:10px;border-radius:18px;max-width:260px;width:100%;margin:0 auto}
+.cell{aspect-ratio:1;border:0;border-radius:12px;background:var(--tile);display:grid;place-items:center;position:relative}
+.drop{border-radius:50%;background:radial-gradient(circle at 35% 30%,#bfeaff,#27b9ed 55%,#1479c9);box-shadow:inset 0 -3px 0 #0b5fa8}
+.cell b{position:absolute;right:6px;bottom:3px;font:14px var(--f-display);color:var(--ink)}
+.cell.ice{box-shadow:inset 0 0 0 3px #9fe3ff}
+.cell.popping .drop{animation:pop .25s ease-out}
+@keyframes pop{50%{transform:scale(1.3)}100%{transform:scale(0)}}
+@media (prefers-reduced-motion:reduce){.cell.popping .drop{animation:none}}
+.tbl{display:grid;gap:6px}
+.ev{display:grid;grid-template-columns:minmax(0,150px) repeat(5,minmax(0,1fr));gap:6px;align-items:center}
+.ev .name{font-family:var(--f-display);font-size:17px;line-height:1.2}
+.ev .name small{display:block;font:12px var(--f-body);color:var(--mute)}
+.ev .pill{padding:6px 4px;font-size:15px}
+.head{font-size:13px;color:var(--mute);text-align:center}
+@media (max-width:560px){.ev{grid-template-columns:repeat(5,minmax(0,1fr))}.ev .pill{font-size:13px}.head{font-size:11px}.ev .name{grid-column:1/-1;margin-top:6px}.head.first{display:none}}
+textarea{width:100%;min-height:150px;font:13px/1.5 ui-monospace,monospace;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:10px;resize:vertical}
+.go{background:var(--lime);border-color:var(--lime);color:#17340a}
+#msg{font-size:14px;color:var(--teal)}
+</style>
+<div class="wrap">
+<header style="display:grid;gap:8px">
+  <h1>물방울 연못 소리 고르기</h1>
+  <p>효과음 4세트와 배경음악 4곡이에요. 연습판을 눌러 실제 게임처럼 들어 보고, 소리마다 마음에 드는 세트를 고른 뒤 맨 아래 결과를 복사해서 보내 주세요. 소리가 안 나면 폰의 무음 모드를 꺼 주세요.</p>
+</header>
+
+<section class="card">
+  <div class="vols">
+    <label>효과음 음량 <input type="range" id="vs" min="0" max="100" value="80"></label>
+    <label>배경음악 음량 <input type="range" id="vb" min="0" max="100" value="45"></label>
+  </div>
+</section>
+
+<section>
+  <h2>연습판</h2>
+  <div class="card play">
+    <div class="board" id="board" aria-label="연습판"></div>
+    <div style="display:grid;gap:10px">
+      <p>칸을 누르면 그 칸 +3, 상하좌우 +2, 대각선 +1. 3을 넘으면 터져요. 다 비우면 완료 소리가 나요. 파란 테는 얼음이에요.</p>
+      <div class="row"><span>세트 한 번에 적용:</span><span id="allsets" class="row"></span></div>
+      <div class="row"><button class="pill" id="newb">새 판</button><button class="pill" id="undo">무르기 소리</button><button class="pill" id="hint">힌트 소리</button></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>효과음</h2>
+  <p>버튼을 누르면 그 세트의 소리가 나고 선택돼요. 소리마다 다른 세트를 섞어도 돼요.</p>
+  <div class="card tbl" id="tbl"></div>
+</section>
+
+<section>
+  <h2>배경음악</h2>
+  <p>누르면 재생되고 선택돼요. 틀어 둔 채로 연습판을 눌러 효과음과 어울리는지 들어 보세요.</p>
+  <div class="card row" id="bgm"></div>
+</section>
+
+<section>
+  <h2>고른 결과</h2>
+  <div class="card" style="display:grid;gap:10px">
+    <textarea id="out" readonly aria-label="고른 결과"></textarea>
+    <div class="row"><button class="pill go" id="copy">결과 복사</button><span id="msg"></span></div>
+  </div>
+</section>
+</div>
+<script>
+// ───────── 오디오 기본 ─────────
+let AC, sfxG, bgmG, noiseBuf;
+const $ = id => document.getElementById(id);
+function ac() {
+  if (!AC) {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    sfxG = AC.createGain(); bgmG = AC.createGain();
+    const comp = AC.createDynamicsCompressor(); sfxG.connect(comp); bgmG.connect(comp); comp.connect(AC.destination);
+    noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    setVol();
+  }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function setVol() { if (!AC) return; sfxG.gain.value = Math.pow($('vs').value / 100, 2) * 1.1; bgmG.gain.value = Math.pow($('vb').value / 100, 2) * 0.9; }
+function env(g, t, a, d, v) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(v, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function osc(out, t, type, f0, f1, dur, vol, att = 0.005) {
+  const o = AC.createOscillator(), g = AC.createGain(); o.type = type;
+  o.frequency.setValueAtTime(f0, t); if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + att + dur);
+  env(g, t, att, dur, vol); o.connect(g).connect(out); o.start(t); o.stop(t + att + dur + 0.05);
+}
+function noise(out, t, dur, vol, type, f0, f1, q = 1) {
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = noiseBuf; s.loop = true; f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  env(g, t, 0.003, dur, vol); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+}
+const N = n => 523.25 * Math.pow(2, n / 12);   // C5 기준 반음
+
+// ───────── 악기 4종 (세트의 음색) ─────────
+const INST = {
+  drop:    (o, t, f, v = .5, d = .22) => { osc(o, t, 'sine', f * .94, f, d, v); osc(o, t, 'sine', f * 2, f * 2, d * .35, v * .25); },
+  marimba: (o, t, f, v = .5, d = .32) => { osc(o, t, 'sine', f, f, d, v); osc(o, t, 'sine', f * 4, f * 4, .07, v * .4); noise(o, t, .02, v * .25, 'bandpass', 2500, 0, 2); },
+  bubble:  (o, t, f, v = .5, d = .18) => { osc(o, t, 'triangle', f * .55, f, d, v); osc(o, t, 'square', f * .55, f, d * .6, v * .08); },
+  box:     (o, t, f, v = .5, d = .8)  => { osc(o, t, 'triangle', f, f, d, v * .8); osc(o, t, 'sine', f * 3.01, f * 3.01, d * .45, v * .22); osc(o, t, 'sine', f * 5.4, f * 5.4, d * .2, v * .1); },
+};
+// 물방울 하나: 음이 빠르게 올라가며 사라지는 사인파 (물속 공기방울 공명). 큰 방울일수록 낮은 소리
+function bloop(o, t, f, v = .5, d = .09) { osc(o, t, 'sine', f, f * 1.7, d, v, .002); }
+INST.real = (o, t, f, v = .5, d = .2) => { bloop(o, t, f * .8, v, Math.min(d, .14)); osc(o, t + .01, 'sine', f, f, d, v * .35); };
+const SETS = [['real', '진짜 물소리'], ['drop', '맑은 물방울'], ['marimba', '통통 마림바'], ['bubble', '말랑 버블'], ['box', '반짝 오르골']];
+
+// ───────── 효과음 (세트 s, 시작 시각 t, 추가값 x) ─────────
+const SFX = {
+  tap(s, t) {
+    if (s === 'real') { bloop(sfxG, t, 1500, .4, .035); noise(sfxG, t, .012, .12, 'bandpass', 3500, 0, 2); return; }   // 톡: 가벼운 물방울
+    if (s === 'drop') osc(sfxG, t, 'sine', 520, 900, .07, .5);
+    else if (s === 'marimba') INST.marimba(sfxG, t, N(7), .5, .12);
+    else if (s === 'bubble') { osc(sfxG, t, 'sine', 280, 720, .09, .55); osc(sfxG, t, 'square', 280, 720, .05, .06); }
+    else INST.box(sfxG, t, N(16), .45, .3);
+  },
+  grow(s, t, v = 1) {
+    if (s === 'real') { const f = [0, 980, 640, 430][v]; bloop(sfxG, t, f, .45, .06 + v * .02); bloop(sfxG, t + .045 + v * .01, f * 1.9, .14, .04); return; }   // 맺힘: 클수록 낮고 묵직하게
+    INST[s](sfxG, t, N([0, 4, 7, 12][v]), .32, s === 'box' ? .4 : .14); },
+  pop(s, t, k = 0) {
+    const up = Math.pow(2, Math.min(k, 8) * 2 / 12);
+    if (s === 'real') {   // 떨어짐: 수면에 닿는 '퐁' + 큰 방울 공명 + 잔방울 + 물 튀는 소리
+      noise(sfxG, t, .025, .5, 'lowpass', 1400, 300); bloop(sfxG, t + .025, 300 * up, .7, .13);
+      for (let j = 0; j < 3; j++) bloop(sfxG, t + .08 + j * .045 + Math.random() * .02, (1100 + Math.random() * 1500) * up, .2 - j * .04, .04);
+      noise(sfxG, t + .03, .22, .16, 'bandpass', 2600, 900, .7); return;
+    }
+    if (s === 'drop') { osc(sfxG, t, 'sine', 1000 * up, 190, .16, .6); noise(sfxG, t + .02, .14, .3, 'bandpass', 2200, 700, 1.2); }
+    else if (s === 'marimba') { INST.marimba(sfxG, t, N(-12) * up, .7, .3); noise(sfxG, t, .06, .35, 'lowpass', 900, 200); }
+    else if (s === 'bubble') { osc(sfxG, t, 'sine', 240 * up, 1500 * up, .05, .6); noise(sfxG, t + .045, .03, .5, 'highpass', 3000); osc(sfxG, t + .05, 'sine', 900 * up, 300, .08, .3); }
+    else { INST.box(sfxG, t, N(12) * up, .5, .5); INST.box(sfxG, t + .04, N(19) * up, .35, .5); noise(sfxG, t, .1, .12, 'highpass', 6000); }
+  },
+  ice(s, t) {
+    noise(sfxG, t, .18, .45, 'highpass', 4500); noise(sfxG, t + .03, .1, .3, 'bandpass', 2600, 5200, 3);
+    for (let k = 0; k < 4; k++) INST[s === 'bubble' ? 'drop' : s](sfxG, t + .02 + k * .028, N(24 + [0, 7, 4, 11][k]), .22, .12);
+  },
+  click(s, t) { INST[s](sfxG, t, N(12), .35, .06); },
+  undo(s, t) { INST[s](sfxG, t, N(7), .4, .12); INST[s](sfxG, t + .08, N(2), .4, .16); },
+  hint(s, t) { [12, 16, 19].forEach((n, k) => INST[s](sfxG, t + k * .09, N(n), .4, .25)); },
+  star(s, t, k = 0) { INST[s](sfxG, t, N([12, 16, 19][k % 3]), .5, .5); INST.box(sfxG, t + .02, N([24, 28, 31][k % 3]), .2, .4); noise(sfxG, t, .12, .08, 'highpass', 7000); },
+  clear(s, t) { [0, 4, 7, 12, 16].forEach((n, k) => INST[s](sfxG, t + k * .085, N(n), .45, .3)); [12, 16, 19].forEach(n => INST[s](sfxG, t + .46, N(n), .35, .9)); },
+  win(s, t) { [[0, 0], [4, .11], [7, .22], [12, .36]].forEach(([n, d]) => INST[s](sfxG, t + d, N(n), .5, .28)); [4, 7, 12, 16].forEach(n => INST[s](sfxG, t + .6, N(n), .38, 1.1)); },
+  lose(s, t) { [[7, 0], [4, .2], [3, .4], [-5, .64]].forEach(([n, d]) => INST[s](sfxG, t + d, N(n - 12), .45, .45)); },
+  match(s, t) { INST[s](sfxG, t, N(7), .5, .4); INST[s](sfxG, t + .16, N(12), .5, .7); },
+  turn(s, t) { INST[s](sfxG, t, N(12), .4, .1); INST[s](sfxG, t + .1, N(12), .4, .16); },
+  tick(s, t) { noise(sfxG, t, .015, .3, 'bandpass', 1800, 0, 4); INST[s](sfxG, t, N(19), .18, .04); },
+};
+const EVENTS = [
+  ['tap', '누르기', '칸을 눌렀을 때'], ['grow', '커지기', '물방울이 1·2·3으로'], ['pop', '터지기', '3을 넘어 팡'], ['ice', '얼음 깨짐', ''],
+  ['click', '버튼', '메뉴·버튼'], ['undo', '무르기', ''], ['hint', '힌트', ''], ['star', '별 획득', '결과 화면 별 3개'],
+  ['clear', '퍼즐 완료', ''], ['match', '상대 찾음', '온라인 매칭'], ['turn', '내 차례', '대전'], ['tick', '시간 임박', '5초 남음'],
+  ['win', '대전 승리', ''], ['lose', '대전 패배', ''],
+];
+const choice = {}; EVENTS.forEach(e => choice[e[0]] = 'real'); let bgmChoice = 'none';
+function play(ev, x, when = 0) { ac(); SFX[ev](choice[ev], AC.currentTime + .01 + when, x); }
+function audition(ev, s) {
+  ac(); const t = AC.currentTime + .02;
+  if (ev === 'grow') [1, 2, 3].forEach((v, k) => SFX.grow(s, t + k * .22, v));
+  else if (ev === 'pop') [0, 1, 2].forEach(k => SFX.pop(s, t + k * .16, k));
+  else if (ev === 'star') [0, 1, 2].forEach(k => SFX.star(s, t + k * .22, k));
+  else if (ev === 'tick') [0, 1, 2].forEach(k => SFX.tick(s, t + k * .5));
+  else SFX[ev](s, t);
+}
+
+// ───────── 배경음악 (스텝 스케줄러) ─────────
+const C4 = n => 261.63 * Math.pow(2, n / 12);
+function pad(t, tones, dur, vol) { tones.forEach(n => { osc(bgmG, t, 'sine', C4(n), C4(n), dur, vol, .5); osc(bgmG, t, 'triangle', C4(n) * 1.003, C4(n) * 1.003, dur, vol * .25, .6); }); }
+const _ = null;
+const TRACKS = {
+  pond: { name: '연못 산책', bpm: 76, div: 2, len: 32,
+    ch: [[0, 4, 7, 11], [-3, 0, 4, 7], [-7, -3, 0, 4], [-5, -1, 2, 7]],
+    mel: [16, _, 19, _, 23, _, 19, 16, 14, _, 16, _, 12, _, _, _, 9, _, 12, _, 16, _, 12, 9, 7, _, 11, _, 14, _, _, _],
+    step(i, t) { const b = i >> 3, c = this.ch[b]; if (i % 8 === 0) { pad(t, c, 2.9, .07); osc(bgmG, t, 'sine', C4(c[0] - 12), C4(c[0] - 12), 1.4, .22, .02); }
+      if (i % 8 === 4) osc(bgmG, t, 'sine', C4(c[2] - 12), C4(c[2] - 12), .9, .13, .02);
+      const m = this.mel[i]; if (m != null) INST.box(bgmG, t, C4(m), .16, 1.1); } },
+  marimba: { name: '통통 마림바', bpm: 112, div: 2, len: 32,
+    ch: [[0, 4, 7, 12], [5, 9, 12, 17], [-3, 0, 4, 9], [-5, -1, 2, 7]], arp: [0, 2, 1, 2, 3, 2, 1, 2],
+    mel: [_, _, 24, _, 28, _, 24, _, _, _, 29, _, 24, _, 21, _, _, _, 24, _, 28, _, 31, _, 26, _, 23, _, 19, _, _, _],
+    step(i, t) { const c = this.ch[i >> 3], k = i % 8; INST.marimba(bgmG, t, C4(c[this.arp[k]]), .2, .25);
+      if (k === 0 || k === 3 || k === 6) INST.marimba(bgmG, t, C4(c[0] - 12), .34, .3);
+      if (k % 2 === 1) noise(bgmG, t, .04, .05, 'highpass', 6000);
+      const m = this.mel[i]; if (m != null) INST.marimba(bgmG, t, C4(m), .2, .3); } },
+  lullaby: { name: '오르골 자장가', bpm: 92, div: 2, len: 48,
+    ch: [[0, 4, 7], [-1, 2, 7], [-3, 0, 4], [-7, -3, 0], [0, 4, 7], [-7, -3, 0], [-5, -1, 2], [0, 4, 7]],
+    mel: [16, _, _, _, 19, _, 14, _, _, _, 19, _, 12, _, 16, _, 21, _, 17, _, _, _, 12, _, 16, _, 19, _, 24, _, 21, _, 17, _, 12, _, 14, _, 11, _, 14, _, 12, _, _, _, _, _],
+    step(i, t) { const c = this.ch[(i / 6) | 0], k = i % 6; if (k === 0) INST.box(bgmG, t, C4(c[0] - 12), .22, 1.4); if (k === 2 || k === 4) { INST.box(bgmG, t, C4(c[1]), .09, .8); INST.box(bgmG, t, C4(c[2]), .09, .8); }
+      const m = this.mel[i]; if (m != null) INST.box(bgmG, t, C4(m), .2, 1.3); } },
+  lofi: { name: '로파이 빗방울', bpm: 80, div: 4, len: 64,
+    ch: [[2, 5, 9, 12], [-5, -1, 2, 5], [0, 4, 7, 11], [-3, 0, 4, 7]],
+    step(i, t) { const c = this.ch[i >> 4], k = i % 16; if (k % 2 === 1) t += .03;   // 스윙
+      if (k === 0 || k === 10) c.forEach(n => osc(bgmG, t, 'triangle', C4(n), C4(n), k ? .9 : 1.5, .07, .02));
+      if (k === 0 || k === 8 || k === 11) osc(bgmG, t, 'sine', 120, 45, .16, k === 11 ? .25 : .45);
+      if (k === 4 || k === 12) { noise(bgmG, t, .12, .13, 'bandpass', 1900, 0, .8); }
+      if (k % 2 === 0) noise(bgmG, t, .03, k % 4 === 2 ? .07 : .04, 'highpass', 8000);
+      if (k === 0) osc(bgmG, t, 'sine', C4(c[0] - 24), C4(c[0] - 24), .7, .3, .02);
+      if (Math.random() < .12) INST.drop(bgmG, t, C4(12 + c[(Math.random() * 4) | 0]), .1, .2); } },
+};
+let timer = null, stepI = 0, nextT = 0, cur = null;
+function bgmStop() { clearInterval(timer); timer = null; cur = null; }
+function bgmPlay(id) {
+  bgmStop(); if (id === 'none') return; ac(); cur = TRACKS[id]; stepI = 0; nextT = AC.currentTime + .08;
+  timer = setInterval(() => { const sd = 60 / cur.bpm / cur.div; while (nextT < AC.currentTime + .25) { cur.step(stepI % cur.len, nextT); stepI++; nextT += sd; } }, 50);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && timer) { clearInterval(timer); timer = null; } else if (!document.hidden && cur && !timer) bgmPlay(bgmChoice); });
+
+// ───────── 연습판 (게임 규칙) ─────────
+let V = [], ICE = [];
+function newBoard() { V = Array.from({ length: 9 }, () => (Math.random() * 4) | 0); ICE = V.map(v => v === 0 && Math.random() < .2 ? 1 : 0); if (V.every(v => !v) && !ICE.some(x => x)) V[4] = 2; draw(); }
+function draw(popped = []) {
+  $('board').innerHTML = V.map((v, i) => `<button class="cell${ICE[i] ? ' ice' : ''}${popped.includes(i) ? ' popping' : ''}" data-i="${i}" aria-label="칸 ${i + 1}, 값 ${v}">${v || popped.includes(i) ? `<span class="drop" style="width:${popped.includes(i) ? 70 : 28 + v * 16}%;height:${popped.includes(i) ? 70 : 28 + v * 16}%"></span>` : ''}${v ? `<b>${v}</b>` : ''}</button>`).join('');
+}
+$('board').addEventListener('click', e => {
+  const b = e.target.closest('.cell'); if (!b) return; const i = +b.dataset.i, r = (i / 3) | 0, c = i % 3;
+  play('tap'); const pops = []; let g = 0, iceHit = false;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    const rr = r + dr, cc = c + dc; if (rr < 0 || rr > 2 || cc < 0 || cc > 2) continue;
+    const t = rr * 3 + cc, add = !dr && !dc ? 3 : !dr || !dc ? 2 : 1, nv = V[t] + add;
+    if (nv > 3) { V[t] = 0; pops.push(t); if (ICE[t]) { ICE[t] = 0; iceHit = true; } } else { V[t] = nv; play('grow', nv, .06 + .03 * g++); }
+  }
+  pops.forEach((_, k) => play('pop', k, .1 + k * .07)); if (iceHit) play('ice', 0, .1);
+  draw(pops); if (pops.length) setTimeout(() => draw(), 260);
+  if (V.every(v => !v) && !ICE.some(x => x)) { const d = .25 + pops.length * .07; play('clear', 0, d); [0, 1, 2].forEach(k => play('star', k, d + .9 + k * .22)); setTimeout(newBoard, (d + 2) * 1000); }
+});
+$('newb').onclick = () => { play('click'); newBoard(); };
+$('undo').onclick = () => play('undo'); $('hint').onclick = () => play('hint');
+
+// ───────── 고르기 UI ─────────
+function ui() {
+  $('tbl').innerHTML = `<div class="ev"><span class="head first">소리</span>${SETS.map(s => `<span class="head">${s[1]}</span>`).join('')}</div>` +
+    EVENTS.map(([id, name, sub]) => `<div class="ev"><span class="name">${name}${sub ? `<small>${sub}</small>` : ''}</span>${SETS.map(([s, sn]) => `<button class="pill${choice[id] === s ? ' on' : ''}" data-ev="${id}" data-set="${s}" aria-pressed="${choice[id] === s}" aria-label="${name}: ${sn}">${choice[id] === s ? '선택됨' : '듣기'}</button>`).join('')}</div>`).join('');
+  $('allsets').innerHTML = SETS.map(([s, n]) => `<button class="pill${EVENTS.every(e => choice[e[0]] === s) ? ' on' : ''}" data-all="${s}">${n}</button>`).join('');
+  $('bgm').innerHTML = [['none', '없음'], ...Object.entries(TRACKS).map(([k, v]) => [k, v.name])].map(([k, n]) => `<button class="pill${bgmChoice === k ? ' on' : ''}" data-bgm="${k}" aria-pressed="${bgmChoice === k}">${n}</button>`).join('');
+  const sn = Object.fromEntries(SETS);
+  $('out').value = '[물방울 연못 소리 선택]\n' + EVENTS.map(([id, name]) => `${name}: ${sn[choice[id]]}`).join('\n') + `\n배경음악: ${bgmChoice === 'none' ? '없음' : TRACKS[bgmChoice].name}\n음량: 효과음 ${$('vs').value} / 배경음악 ${$('vb').value}\n코드: ${JSON.stringify({ sfx: choice, bgm: bgmChoice })}`;
+  try { localStorage.setItem('pg-sound-lab', JSON.stringify({ choice, bgmChoice, vs: $('vs').value, vb: $('vb').value })); } catch (e) {}
+}
+$('tbl').addEventListener('click', e => { const b = e.target.closest('[data-ev]'); if (!b) return; choice[b.dataset.ev] = b.dataset.set; audition(b.dataset.ev, b.dataset.set); ui(); });
+$('allsets').addEventListener('click', e => { const b = e.target.closest('[data-all]'); if (!b) return; EVENTS.forEach(ev => choice[ev[0]] = b.dataset.all); audition('clear', b.dataset.all); ui(); });
+$('bgm').addEventListener('click', e => { const b = e.target.closest('[data-bgm]'); if (!b) return; bgmChoice = b.dataset.bgm; bgmPlay(bgmChoice); ui(); });
+$('vs').oninput = $('vb').oninput = () => { setVol(); ui(); };
+$('copy').onclick = async () => { const t = $('out').value; try { await navigator.clipboard.writeText(t); $('msg').textContent = '복사했어요. 채팅에 붙여 넣어 주세요.'; } catch (e) { $('out').focus(); $('out').select(); $('msg').textContent = '글자를 선택했어요. 직접 복사해 주세요.'; } };
+try { const s = JSON.parse(localStorage.getItem('pg-sound-lab') || 'null'); if (s) { Object.keys(choice).forEach(k => { if (INST[s.choice?.[k]]) choice[k] = s.choice[k]; }); if (s.bgmChoice === 'none' || TRACKS[s.bgmChoice]) bgmChoice = s.bgmChoice; $('vs').value = s.vs ?? 80; $('vb').value = s.vb ?? 45; } } catch (e) {}
+newBoard(); ui();
+</script>
