@@ -26,5 +26,16 @@ mergeInto(LibraryManager.library, {
     stringToUTF8(str, buf, size);
     return buf;
   },
+  // 위치 확인 (동네 인증): 0 대기, 1 성공, 2 거부·실패
+  PG_GeoStart: function () {
+    window.__pggeo = { state: 0, lat: 0, lon: 0 };
+    if (!navigator.geolocation) { window.__pggeo.state = 2; return; }
+    navigator.geolocation.getCurrentPosition(
+      function (p) { window.__pggeo = { state: 1, lat: p.coords.latitude, lon: p.coords.longitude }; },
+      function () { window.__pggeo.state = 2; }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+  },
+  PG_GeoState: function () { return window.__pggeo ? window.__pggeo.state : 2; },
+  PG_GeoLat: function () { return window.__pggeo ? window.__pggeo.lat : 0; },
+  PG_GeoLon: function () { return window.__pggeo ? window.__pggeo.lon : 0; },
   PGWS_Close: function (id) { var s = window.__pgws && window.__pgws.socks[id]; if (s) { try { s.ws.close(); } catch (e) {} delete window.__pgws.socks[id]; } }
 });

@@ -176,6 +176,7 @@ namespace PopGrid.EditorTools
             PlayerSettings.iOS.appleEnableAutomaticSigning = true;
             PlayerSettings.iOS.appleDeveloperTeamID = System.Environment.GetEnvironmentVariable("PG_TEAM") ?? "";
             PlayerSettings.iOS.targetOSVersionString = "15.0";
+            PlayerSettings.iOS.locationUsageDescription = "내 동네 랭킹에 참여하려면 지금 있는 지역을 확인해야 해요.";
             PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
             PlayerSettings.SplashScreen.show = false;

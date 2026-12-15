@@ -283,7 +283,7 @@ namespace PopGrid
                 $"참가자 {info?.players ?? 0}명   별 {info?.stars ?? 0}개";
             Text(summary, 284, y - 44, summary.Length > 20 ? 13 : 15, Teal, 200);
             Fill(Center, y - 10, 328, 30, C(0xdaf2df));
-            Text(saveFailed ? "저장하지 못했어요. 다시 눌러 주세요" : net.SavingRegion ? "동네를 저장하고 있어요" :
+            Text(saveFailed ? (net.RegionError == "far" ? "지금 있는 곳과 가까운 동네만 설정할 수 있어요" : net.RegionError == "nolocation" ? "위치를 확인할 수 없어요. 위치 권한을 켜 주세요" : "저장하지 못했어요. 다시 눌러 주세요") : net.SavingRegion ? "위치를 확인하고 있어요" :
                 !string.IsNullOrEmpty(info?.top) ? "1등   " + info.top : net.Regions == null ? "지도는 계속 둘러볼 수 있어요" : "아직 1등이 없어요", Center, y - 10, 16, Ink, 320);
             if (home == town) Pill(Action.TownList, "동네 바꾸기", 111, y + 39, 148, White, 0, 17);
             else Pill(net.SavingRegion ? Action.None : Action.SaveTown, "내 동네로 설정", 111, y + 39, 148, Gold, 0, 17);

@@ -34,7 +34,7 @@ namespace PopGrid
 
     [Serializable] public class RegionInfo { public string key, top; public int players, stars; }
     [Serializable] public class RegionData { public string my; public RegionInfo[] list; }
-    [Serializable] class RegionReply { public bool ok; public string region; }
+    [Serializable] class RegionReply { public bool ok; public string region, error; }
 
     // ---------- WebSocket (WebGL은 브라우저 다리, 그 외는 .NET) ----------
     public interface ISocket { int State { get; } void Send(string s); string Poll(); void Close(); }   // State: 0 연결 중, 1 열림, 3 닫힘
@@ -83,6 +83,37 @@ namespace PopGrid
         public void Send(string s) { if (state == 1) _ = ws.SendAsync(new ArraySegment<byte>(System.Text.Encoding.UTF8.GetBytes(s)), System.Net.WebSockets.WebSocketMessageType.Text, true, default); }
         public string Poll() => q.TryDequeue(out var s) ? s : null;
         public void Close() { try { _ = ws.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "", default); } catch { } state = 3; }
+    }
+
+    /// <summary>기기 위치 한 번 읽기 (동네 인증용). 웹은 브라우저 위치, 앱은 OS 위치 권한.</summary>
+    public static class Geo
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern void PG_GeoStart();
+        [DllImport("__Internal")] static extern int PG_GeoState();
+        [DllImport("__Internal")] static extern double PG_GeoLat();
+        [DllImport("__Internal")] static extern double PG_GeoLon();
+#endif
+        public static bool Ok { get; private set; }
+        public static double Lat { get; private set; }
+        public static double Lon { get; private set; }
+        public static IEnumerator Read()
+        {
+            Ok = false;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            PG_GeoStart();
+            float until = Time.realtimeSinceStartup + 12;
+            while (PG_GeoState() == 0 && Time.realtimeSinceStartup < until) yield return null;
+            if (PG_GeoState() == 1) { Ok = true; Lat = PG_GeoLat(); Lon = PG_GeoLon(); }
+#else
+            if (!Input.location.isEnabledByUser) yield break;
+            Input.location.Start(500, 500);
+            float until = Time.realtimeSinceStartup + 12;
+            while (Input.location.status == LocationServiceStatus.Initializing && Time.realtimeSinceStartup < until) yield return null;
+            if (Input.location.status == LocationServiceStatus.Running) { Ok = true; Lat = Input.location.lastData.latitude; Lon = Input.location.lastData.longitude; }
+            Input.location.Stop();
+#endif
+        }
     }
 
     public static class Sockets
@@ -223,21 +254,26 @@ namespace PopGrid
             if (request == regionsRequest) LoadingRegions = false;
         }
 
+        /// <summary>동네 설정 실패 이유: "far" = 지금 위치와 멂, "nolocation" = 위치를 알 수 없음, "" = 통신 문제</summary>
+        public string RegionError { get; private set; } = "";
         public IEnumerator SetRegion(string key, Action<bool> done)
         {
             if (SavingRegion) yield break;
             SavingRegion = true;
             if (!Ready) yield return Refresh();
-            bool ok = false;
+            bool ok = false; RegionError = "";
+            yield return Geo.Read();   // 동네 인증: 서버가 이 위치에서 가까운 동네인지 확인 (권한이 없으면 IP 위치로 판단)
             if (Ready)
             {
-                var body = System.Text.Encoding.UTF8.GetBytes("{\"region\":\"" + key + "\"}");
+                string where = Geo.Ok ? ",\"lat\":" + Geo.Lat.ToString("F5", System.Globalization.CultureInfo.InvariantCulture) + ",\"lon\":" + Geo.Lon.ToString("F5", System.Globalization.CultureInfo.InvariantCulture) : "";
+                var body = System.Text.Encoding.UTF8.GetBytes("{\"region\":\"" + key + "\"" + where + "}");
                 using var req = new UnityWebRequest(Base + "/region?" + Q, "POST") {
                     uploadHandler = new UploadHandlerRaw(body), downloadHandler = new DownloadHandlerBuffer(), timeout = 10 };
                 req.SetRequestHeader("content-type", "application/json");
                 yield return req.SendWebRequest();
                 var result = Read<RegionReply>(req);
                 ok = Ready && result != null && result.ok && result.region == key;
+                if (!ok) { try { RegionError = JsonUtility.FromJson<RegionReply>(req.downloadHandler.text)?.error ?? ""; } catch { } }
                 if (ok)
                 {
                     regionVersion++;

@@ -12,6 +12,11 @@ import LEVELS from "./levels.json";
 import REGIONS from "./regions.json";
 
 const REGION_KEYS = new Set((REGIONS as any[]).map(r => r.key));
+/** 그 위치에서 설정할 수 있는 동네: 중심이 가장 가까운 시·군 3곳 (경계 근처·넓은 군 지역 여유) */
+function regionsNear(lat: number, lon: number): string[] {
+  const k = Math.cos(lat * Math.PI / 180);
+  return (REGIONS as any[]).map(r => ({ key: r.key, d: ((r.lon - lon) * k) ** 2 + (r.lat - lat) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 3).map(r => r.key);
+}
 /** IP 위치(Cloudflare가 주는 위도·경도)에서 가장 가까운 시·군. 한국 밖이거나 위치를 모르면 "" */
 function regionFromRequest(req: Request): string {
   const cf: any = (req as any).cf; if (!cf || cf.country !== "KR") return "";
@@ -416,6 +421,12 @@ export default {
       const p = await auth(env, url); if (!p) return json({ error: "auth" }, 401);
       let body: any; try { body = await req.json(); } catch { return json({ error: "body" }, 400); }
       if (!REGION_KEYS.has(body?.region)) return json({ error: "region" }, 400);
+      // 동네 인증: 기기 위치(없으면 IP 위치)에서 가까운 동네만 설정 가능. 한국 밖 좌표는 인정하지 않음
+      const lat = Number(body.lat), lon = Number(body.lon);
+      const hasGps = isFinite(lat) && isFinite(lon) && lat > 32 && lat < 39.5 && lon > 124 && lon < 132.5;
+      const ipRegion = regionFromRequest(req);
+      const allowed = hasGps ? regionsNear(lat, lon) : ipRegion ? [ipRegion] : [];
+      if (!allowed.includes(body.region)) return json({ ok: false, error: hasGps ? "far" : "nolocation", allowed }, 403);
       await env.PLAYER.get(env.PLAYER.idFromName(p.id)).setRegion(body.region);
       return json({ ok: true, region: body.region });
     }
