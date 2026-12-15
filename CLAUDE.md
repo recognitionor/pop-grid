@@ -1,7 +1,80 @@
-# 터지는 격자 (Pop Grid) — 작업 인수인계
+# 물방울 연못 (Pop Grid) — 작업 인수인계
 
-이 폴더에서 새 세션을 시작하면 이 문서부터 읽고 이어서 진행해 주세요.
-이전 세션(2026-12-11, claude.ai)에서 기획 → 프로토타입 → 검증까지 진행했어요.
+**어느 AI든 이 폴더에서 작업을 시작하면 이 문서의 "0. 지금 상태"부터 읽고 이어서 진행한다.** (Codex 등은 `AGENTS.md`가 이 문서를 가리킨다.)
+사용자와의 대화는 한국어. 최종 갱신: 2026-12-15.
+
+## 0. 지금 상태 (여기부터 읽기)
+
+### 무엇을 만드는가
+칸을 누르면 그 칸 +3, 상하좌우 +2, 대각선 +1, 3을 넘으면 터져 0이 되는 숫자 퍼즐. **Unity 6 게임 "물방울 연못"**이 본체이고, iOS·Android 마켓 출시가 최종 목표다. `public/index.html` 웹 프로토타입은 규칙 기준 구현(골든 테스트의 원본)으로만 남아 있다.
+
+### 주소
+| 무엇 | 주소 |
+|---|---|
+| Unity 웹 시안 (기능 검수용, 최신) | https://drops.pop-grid.pages.dev |
+| Android APK | https://drops.pop-grid.pages.dev/pondpop.apk |
+| 대전·랭킹 서버 | https://pop-grid-server.recognitionor.workers.dev |
+| 웹 프로토타입 (옛 버전) | https://pop-grid.pages.dev |
+| 마스코트 후보 공개 페이지 | https://mascots.pop-grid.pages.dev |
+| GitHub | https://github.com/recognitionor/pop-grid |
+
+### 들어 있는 기능 (모두 동작, Unity EditMode 테스트 24개 + 서버 테스트 통과)
+- 진행: 일반 10판 + 보스(별 구출) 1판 × 20장 = 220판. 잠금(보스만 건너뜀), 테스트 모드 = 홈에서 캐릭터 7번 탭.
+- 온라인 대전(동네 우선 → 전국 → AI가 일반 유저처럼), 연습해보기, 둘이서, 전적·Elo.
+- 랭킹: 전체(대전·별·번개왕·물장구왕) + 스테이지별(번개왕·물장구왕) + 지역(전국/내 동네, 연잎풍 한국 지도, 위치 인증).
+- 보상: 이슬 재화, 힌트 구매, 효과 스킨(별로 해금), 도전 과제 11개와 칭호, 9칸 한 방 마무리.
+- 소리: 사용자가 받아 온 물소리 7종 + 마림바 배경음악 (`sounds/`, `Resources/Pond/Audio`).
+- 앱: iOS는 사용자의 아이폰("아희폰")에 설치해 봄(개인 팀, 7일 만료). Android는 APK만 만들고 실기기 미확인.
+
+### 진행 중이던 일: 마스코트 교체 + Spine (2026-12-15)
+- 사용자가 새 마스코트를 **쌀크림 아홀로틀**로 확정: `design/mascot/rice-cream.png` (경과와 프롬프트는 `design/mascot/README.md`).
+- **게임에는 아직 개구리(`Resources/Pond/Frog.png`)가 들어 있다.** 쌀크림으로 바꿀지·언제 바꿀지 사용자 답을 기다리는 중.
+- 사용자는 캐릭터를 **Spine + Unity로 움직이게** 하고 싶어 하고, 에이전트가 그 작업을 할 수 있는지 확인하고 싶어 한다. 내가 한 답: (1) Unity 런타임 설치·연결·빌드는 에이전트가 가능, (2) 리깅·애니메이션도 Spine JSON을 직접 써서 만드는 방식으로 원리상 가능하나 **이 프로젝트에서 아직 검증 안 함**, (3) 섬세한 연기·메시 변형은 약함.
+- **Spine은 이 Mac에 아직 없다.** 사용자가 구매·설치·활성화하고 버전(예: 4.2)을 알려 주기로 함. 런타임은 편집기와 앞 두 자리 버전을 맞출 것. Spine 라이선스는 배포에도 필요.
+- 다음 순서(사용자 승인 대기): ① 쌀크림을 조각 그림(머리·몸·팔·다리·꼬리·아가미·눈·입)으로 분리 — Codex imagegen 활용 ② 뼈대 + 동작 `idle` `hop` `cheer` `sad` `wave` `think` 작성 ③ spine-unity 설치, 지금 캐릭터 자리(홈·안내 카드·결과·매칭)에 연결 — HUD가 IMGUI라 Spine은 별도 카메라로 렌더 텍스처에 그려 끼워 넣는 방식 ④ 웹 시안으로 확인. 대안: 같은 조각으로 코드 애니메이션 먼저.
+
+### 사용자 답을 기다리는 것
+1. 쌀크림 조각 그림 작업을 지금 시작할지, 게임의 개구리를 먼저 쌀크림 정지 그림으로 바꿔 둘지.
+2. 동 단위 지역 세분화(삼평동·분당동처럼 기록해 두고 사람이 늘면 쪼개 보여 주기): 동을 목록에서 고르게 할지, 위치 권한으로 잡을지. (지금은 시·군 167개 단위)
+3. 얼음 규칙: 지금은 한 번 터지면 사라짐. 사용자가 아직 확정/변경을 말하지 않음.
+
+### 나중에 할 일 (사용자가 말한 것)
+- 번개왕 시간을 서버가 터치를 받은 시각으로 계산 (지금은 폰 측정값).
+- 스토어 출시: 유료 Apple 개발자 계정·Google Play 계정, 앱 아이콘, 스크린샷, 개인정보 처리방침, AI 상대 고지 문구.
+- 일반 스테이지를 늘리면 보관 중인 별 구출 80판(`design/bosses.json`의 reserve)에서 보스를 꺼냄. 300판 넘게 늘리려면 새 기믹 필요.
+- 출시 전: 테스트로 만든 가짜 계정 기록을 서버 랭킹에서 지우기. 동네 변경 횟수 제한(예: 30일 1회) 검토.
+
+### 사용자가 일하는 방식 (꼭 지킬 것)
+- **화면은 "시안"이 아니라 출시 수준으로.** 수식 그림·영문 디버그 UI로 미루지 말 것. (2026-12-14에 크게 지적받음)
+- 연출이 규칙을 오해하게 만들면 안 됨: **칸 사이로 물이 흘러가는 연출 금지**(연쇄 없음 규칙). `design/POND.md`.
+- 보고는 짧게, 부족한 점·확인 못 한 점을 먼저. 소리·실기기 화면처럼 에이전트가 확인 못 하는 것은 그렇다고 말할 것.
+- 그림·캐릭터의 **최종 선택은 사용자가 한다.** 후보를 만들어 검토 페이지로 보여 주고 고르게 할 것. 고르기 전에 게임 자산을 바꾸지 말 것.
+- 기능 검수는 웹 시안으로, 폰 앱은 큰 묶음마다 (사용자 합의).
+- 작업 후 "누가 무엇을 했는지"(Claude / Codex / Antigravity)를 알려 줄 것.
+
+### 다른 AI 도구와 협업 (사용자가 권장)
+| 도구 | 용도 | 실행법 | 주의 |
+|---|---|---|---|
+| **Codex ("아스트라")** | 화면·연출·그림, 의견. 사용자가 "일 참 잘한다"고 평가 | `codex exec --sandbox workspace-write -C <repo> - < brief.md > out.txt 2>&1` (의견만 받을 땐 `--sandbox read-only`) | **프롬프트는 반드시 stdin(`- < 파일`)으로.** 인자로 주면 입력을 기다리며 멈춘다. 샌드박스에서 Unity 테스트를 못 돌리므로 Claude가 테스트·빌드·캡처로 검수. 커밋은 시키지 말 것 |
+| **Antigravity CLI (`agy`)** | 나노바나나 이미지 생성 | `agy --mode auto --print-timeout 280s --output-format json -p="…" < /dev/null` (작업 폴더에서) | `-p=`를 마지막에, 값은 `=`로 붙일 것. 등록된 `nanobanana` MCP는 API 키 오류 → "내장 이미지 생성을 쓰라"고 명시. 서버 혼잡(503) 시 재시도. 흰 배경으로 나옴. 참고 그림 없이 시키면 화풍이 틀어짐 |
+| Codex imagegen | 지금 게임 그림(연못 배경·개구리·쌀크림)의 화풍 | 위 Codex 실행으로 그리게 함 | 투명 PNG로 저장해 줌 |
+
+### 빌드·검수 명령 (저장소 루트에서)
+```bash
+U=/Applications/Unity/Hub/Editor/6000.3.0f1/Unity.app/Contents/MacOS/Unity
+"$U" -batchmode -projectPath "$PWD/unity" -runTests -testPlatform EditMode -testResults /tmp/t.xml -logFile /tmp/t.log
+"$U" -batchmode -quit -projectPath "$PWD/unity" -executeMethod PopGrid.EditorTools.Tools.BuildWebGL -logFile /tmp/w.log
+cp unity/Builds/Android/pondpop.apk unity/Builds/WebGL/ 2>/dev/null   # APK 링크 유지
+npx wrangler pages deploy unity/Builds/WebGL --project-name pop-grid --branch drops --commit-dirty=true
+(cd server && node --test test/golden.test.mjs && npx wrangler deploy)   # 배포 후 반영까지 ~20초
+# iOS:  PG_TEAM=<개인 팀 ID> "$U" -batchmode -quit -projectPath "$PWD/unity" -buildTarget iOS -executeMethod PopGrid.EditorTools.Tools.BuildIOS
+#       → unity/Builds/iOS 에서 xcodebuild … -allowProvisioningUpdates → xcrun devicectl device install app
+# Android: … -buildTarget Android -executeMethod PopGrid.EditorTools.Tools.BuildAndroid
+```
+- 화면 검수: 헤드리스 Chrome + DevTools 프로토콜로 폰 크기에서 눌러 가며 캡처한다 (mac 헤드리스 창은 최소 폭 500px라 `Emulation.setDeviceMetricsOverride` 사용, 터치는 `Input.dispatchTouchEvent`). HUD 좌표는 가로 420 단위.
+- 화면 문구는 주아체에 있는 글자만 (`·` `…` `›` 없음). `FontGlyphTests`가 검사.
+- 장면·재질은 `Tools.BuildScene`이 코드로 만든다. 손으로 고치지 말 것.
+- 아래 1~N절은 날짜순 상세 기록이다. **"현재 게임 모드 (public/index.html)"와 "남은 일" 절은 웹 프로토타입 시절 내용**이라 위 0절과 다르면 0절이 맞다.
 
 ## 폴더 구성
 
@@ -26,7 +99,7 @@
 - 3을 넘은 칸은 터져서 0이 됨. **연쇄 없음** (누른 만큼만 터짐).
 - 벽: 값을 받지 않고 누를 수 없음. 얼음: **한 번 터지면 값과 함께 사라짐** → "값이 0이어도 한 번은 터뜨려야 하는 칸" (실제 엔진 동작. 예전 문서의 '두 번 터져야'는 틀린 설명이었음. 바꾸려면 레벨 재생성 필요). 레벨에서는 값 0 칸에만 둠.
 
-## 현재 게임 모드 (public/index.html)
+## (옛 기록) 웹 프로토타입의 게임 모드 (public/index.html)
 
 ### ① 판 비우기
 - 모든 칸을 0으로 만들면 클리어. **횟수 제한 없음.**
@@ -81,7 +154,7 @@
 - **생존 스코어 모드**: 사용자 판단으로 제외.
 - **판 비우기 안의 ★ 미션**: 구출 모드로 분리함.
 
-## 남은 일 (우선순위 순)
+## (옛 기록) 웹 프로토타입 시절의 남은 일
 
 1. ~~**배포**~~ 완료. Cloudflare https://pop-grid.pages.dev/ , GitHub https://github.com/recognitionor/pop-grid
    ```bash
