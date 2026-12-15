@@ -6,7 +6,8 @@ namespace PopGrid
     public sealed partial class GameController
     {
         enum Action { None, Stages, Settings, Guide, Retry, Undo, Hint, Next, Close, Tab, Page, Level, Ai, Sound, Numbers, Motion, Effects, EffectTab, ChooseFx, ApplyFx,
-            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch, Music, Rank, RankTab, Goals, StageRank, StageTab, BuyHint, Frog }
+            Home, Play, PlayRescue, Together, Online, CancelSearch, Records, Rematch, Music, Rank, RankTab, Goals, StageRank, StageTab, BuyHint, Frog,
+            Map, MapBack, MyTown, TownList, Province, TownPage, PickTown, Zoom, TownRank, SaveTown, LocalRank, RetryRank }
         struct HitBox { public Action action; public int value; public Rect rect; }
         readonly List<HitBox> buttons = new List<HitBox>(32);
         HitBox pressed;
@@ -139,6 +140,7 @@ namespace PopGrid
             label ??= new GUIStyle { alignment = TextAnchor.MiddleCenter, font = font, richText = false };
             buttons.Clear();
             if (panel == Panel.Home) { HomeScreen(); return; }
+            if (panel == Panel.Map) { MapScreen(); return; }
             if (panel == Panel.Matching) { MatchingScreen(); return; }
             if (panel == Panel.Effects) { EffectPicker(); return; }
             if (HomeBehind) HomeScreen();
@@ -287,9 +289,9 @@ namespace PopGrid
         void Menu()
         {
             float y = H*.5f;
-            Shell(Center,y,372,440,Paper);
+            Shell(Center,y,372,panel == Panel.Rank ? 550 : 440,Paper);
             string title = panel==Panel.Settings ? "설정" : panel==Panel.Guide ? "놀이 방법" : panel==Panel.Together ? "같이 하기" : panel==Panel.Records ? "전적" : panel==Panel.Rank ? "랭킹" : panel==Panel.Goals ? "도전 과제" : panel==Panel.StageRank ? StageName(index) + " 랭킹" : panel==Panel.Shop ? "힌트" : "스테이지 선택";
-            Text(title,Center,y-178,31,Ink);
+            Text(title,Center,y-(panel == Panel.Rank ? 237 : 178),31,Ink);
             if (panel==Panel.Stages) Stages(y);
             else if (panel==Panel.Together) Together(y);
             else if (panel==Panel.Records) Records(y);
@@ -307,7 +309,7 @@ namespace PopGrid
                 Pill(Action.Guide,"놀이 방법",292,y+100,146,Blue);
             }
             else Guide(y);
-            Pill(panel==Panel.Records ? Action.Together : Action.Close,done && !cameFromHome ? "결과로" : "돌아가기",Center,y+168,208,Lime);
+            Pill(panel==Panel.Records ? Action.Together : Action.Close,done && !cameFromHome ? "결과로" : "돌아가기",Center,y+(panel == Panel.Rank ? 220 : 168),208,Lime);
         }
 
         void Toggle(Action action, string name, bool on, float y)

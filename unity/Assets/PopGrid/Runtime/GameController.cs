@@ -13,7 +13,7 @@ namespace PopGrid
         public bool checkRemote = true;
 
         enum Mode { Puzzle, Rescue, Versus, Online }
-        enum Panel { None, Stages, Settings, Guide, Result, Effects, Home, Together, Matching, Records, Rank, Goals, StageRank, Shop }
+        enum Panel { None, Stages, Settings, Guide, Result, Effects, Home, Together, Matching, Records, Rank, Goals, StageRank, Shop, Map }
         Mode mode, tab;
         Panel panel;
         int index, page;
@@ -124,6 +124,8 @@ namespace PopGrid
 
         void CancelPress()
         {
+            dragging = false;
+            pinch = 0;
             pressCell = -1;
             pressed = default;
             view.SetPreview(-1);
@@ -132,6 +134,7 @@ namespace PopGrid
         void OnDestroy()
         {
             if (bg) { Destroy(bg.gameObject); Destroy(glassMaterial); }
+            leaves?.Dispose();
             sound?.Dispose();
         }
 
@@ -139,6 +142,8 @@ namespace PopGrid
 
         void HandleInput()
         {
+            if (panel == Panel.Map && MapInput()) return;
+            if (panel == Panel.Rank && Input.GetKeyDown(KeyCode.Escape)) { Open(Panel.Home); return; }
             if (panel == Panel.Home && Input.GetMouseButtonDown(0) && Time.time - introAt < 1.6f) introAt -= 5;   // 오프닝 건너뛰기
             if (Input.GetKeyDown(KeyCode.Escape) && !done && !FullScreenPanel)
             {
@@ -264,6 +269,7 @@ namespace PopGrid
             CancelPress();
             fx.StopBossIntro();
             buttons.Clear();
+            if (panel == Panel.Map && next != Panel.Map) { leaves?.Dispose(); leaves = null; }
             bool wasDemo = panel == Panel.Effects;
             // 홈에서 연 메뉴는 닫으면 홈으로. 게임 화면/결과/매칭으로 가면 초기화
             if (panel == Panel.Home && next != Panel.Home) cameFromHome = true;
@@ -304,7 +310,16 @@ namespace PopGrid
                 case Action.Play: mode = Mode.Puzzle; index = FirstOpen(mode); LoadLevel(); break;
                 case Action.PlayRescue: mode = Mode.Rescue; index = FirstOpen(mode); LoadLevel(); break;
                 case Action.Together: Open(Panel.Together); break;
-                case Action.Rank: Open(Panel.Rank); StartCoroutine(net.FetchRank()); break;
+                case Action.Rank: ShowRank(null); break;
+                case Action.RetryRank: ShowRank(rankTown); break;
+                case Action.LocalRank:
+                    if (MyTown == null) OpenMap();
+                    else ShowRank(MyTown);
+                    break;
+                case Action.Map: OpenMap(); break;
+                case Action.MapBack: case Action.MyTown: case Action.TownList: case Action.Province: case Action.TownPage:
+                case Action.PickTown: case Action.Zoom: case Action.TownRank: case Action.SaveTown:
+                    MapAction(hit.action, value); break;
                 case Action.RankTab: rankTab = value; break;
                 case Action.StageRank: stageTab = 0; Open(Panel.StageRank); if (def != null) StartCoroutine(net.FetchStage(def.id)); break;
                 case Action.StageTab: stageTab = value; break;

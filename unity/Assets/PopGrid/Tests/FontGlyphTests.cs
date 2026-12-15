@@ -39,6 +39,16 @@ namespace PopGrid.Tests
         }
 
         [Test]
+        public void RegionNamesRenderInJua()
+        {
+            var codes = Cmap(Path.Combine(Application.dataPath, "PopGrid", "Resources", "Pond", "Jua.ttf"));
+            var map = PondMap.Load();
+            foreach (var town in map.regions)
+                foreach (char ch in town.name + town.label + town.prov)
+                    Assert.That(codes.Contains(ch), Is.True, $"{town.name} '{ch}' U+{(int)ch:X4}");
+        }
+
+        [Test]
         public void AllUiStringsRenderInJua()
         {
             var codes = Cmap(Path.Combine(Application.dataPath, "PopGrid", "Resources", "Pond", "Jua.ttf"));

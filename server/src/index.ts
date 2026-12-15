@@ -9,6 +9,17 @@
 import { DurableObject } from "cloudflare:workers";
 import { vsTap, aiMove, newBoard, count, TOTAL_MOVES, NC, nickname, eloDelta, replayDetail } from "./rules.js";
 import LEVELS from "./levels.json";
+import REGIONS from "./regions.json";
+
+const REGION_KEYS = new Set((REGIONS as any[]).map(r => r.key));
+/** IP 위치(Cloudflare가 주는 위도·경도)에서 가장 가까운 시·군. 한국 밖이거나 위치를 모르면 "" */
+function regionFromRequest(req: Request): string {
+  const cf: any = (req as any).cf; if (!cf || cf.country !== "KR") return "";
+  const lat = Number(cf.latitude), lon = Number(cf.longitude); if (!isFinite(lat) || !isFinite(lon)) return "";
+  let best = "", bd = 1e9;
+  for (const r of REGIONS as any[]) { const dx = (r.lon - lon) * Math.cos(lat * Math.PI / 180), dy = r.lat - lat, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = r.key; } }
+  return best;
+}
 
 export interface Env { LOBBY: DurableObjectNamespace<Lobby>; ROOM: DurableObjectNamespace<Room>; PLAYER: DurableObjectNamespace<Player>; BOARD: DurableObjectNamespace<Board>; }
 
@@ -24,13 +35,13 @@ function randomId(n: number) { const a = new Uint8Array(n); crypto.getRandomValu
 
 // ───────────────────────── 플레이어 ─────────────────────────
 type Recent = { at: number; opp: string; oppRating: number; me: number; them: number; result: "win" | "lose" | "draw"; delta: number };
-type Profile = { id: string; nick: string; rating: number; w: number; l: number; d: number; games: number; recent: Recent[] };
+type Profile = { id: string; nick: string; region: string; rating: number; w: number; l: number; d: number; games: number; recent: Recent[] };
 
 export class Player extends DurableObject<Env> {
   private async get<T>(k: string, def: T) { return ((await this.ctx.storage.get<T>(k)) ?? def) as T; }
-  async create(id: string, tokenHash: string, nick: string) {
+  async create(id: string, tokenHash: string, nick: string, region = "") {
     if (await this.ctx.storage.get("tokenHash")) return false;
-    await this.ctx.storage.put({ id, tokenHash, nick, rating: 1000, w: 0, l: 0, d: 0, games: 0, recent: [], botLossStreak: 0 });
+    await this.ctx.storage.put({ id, tokenHash, nick, region, rating: 1000, w: 0, l: 0, d: 0, games: 0, recent: [], botLossStreak: 0 });
     return true;
   }
   async verify(tokenHash: string): Promise<Profile | null> {
@@ -38,8 +49,14 @@ export class Player extends DurableObject<Env> {
     return this.profile();
   }
   async profile(): Promise<Profile> {
-    const m = await this.ctx.storage.get(["id", "nick", "rating", "w", "l", "d", "games", "recent"]);
-    return { id: m.get("id") as string, nick: m.get("nick") as string, rating: m.get("rating") as number, w: m.get("w") as number, l: m.get("l") as number, d: m.get("d") as number, games: m.get("games") as number, recent: (m.get("recent") as Recent[]) ?? [] };
+    const m = await this.ctx.storage.get(["id", "nick", "rating", "w", "l", "d", "games", "recent", "region"]);
+    return { id: m.get("id") as string, nick: m.get("nick") as string, region: (m.get("region") as string) ?? "", rating: m.get("rating") as number, w: m.get("w") as number, l: m.get("l") as number, d: m.get("d") as number, games: m.get("games") as number, recent: (m.get("recent") as Recent[]) ?? [] };
+  }
+  async setRegion(region: string) {
+    await this.ctx.storage.put("region", region);
+    const p = await this.profile();
+    await this.env.BOARD.get(this.env.BOARD.idFromName("main")).player(p.id, p.nick, p.rating, p.w, p.l, p.d, region);
+    return p;
   }
   /** AI 상대 세기: 처음엔 이기기 쉽게, 점수가 오를수록 대등하게. AI에게 연속으로 지면 한 단계 약하게. */
   async botTuning(): Promise<{ level: number; slip: number }> {
@@ -61,7 +78,7 @@ export class Player extends DurableObject<Env> {
     const streak = vsBot ? (r.result === "lose" ? (await this.get("botLossStreak", 0)) + 1 : 0) : await this.get("botLossStreak", 0);
     await this.ctx.storage.put({ rating, [key]: (await this.get(key, 0)) + 1, games: (await this.get("games", 0)) + 1, recent, botLossStreak: streak });
     const p = await this.profile();
-    await this.env.BOARD.get(this.env.BOARD.idFromName("main")).player(p.id, p.nick, p.rating, p.w, p.l, p.d);
+    await this.env.BOARD.get(this.env.BOARD.idFromName("main")).player(p.id, p.nick, p.rating, p.w, p.l, p.d, p.region);
     return rating;
   }
 }
@@ -78,17 +95,18 @@ export class Board extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env); this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS p(id TEXT PRIMARY KEY, nick TEXT, rating INT DEFAULT 1000, w INT DEFAULT 0, l INT DEFAULT 0, d INT DEFAULT 0, stars INT DEFAULT 0)");
+    try { this.sql.exec("ALTER TABLE p ADD COLUMN region TEXT DEFAULT ''"); } catch { }
     this.sql.exec("CREATE TABLE IF NOT EXISTS s(id TEXT, level TEXT, stars INT, PRIMARY KEY(id, level))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS m(level TEXT PRIMARY KEY, id TEXT, nick TEXT, moves INT, at INT)");
     // 스테이지별 개인 기록: best = 최소 수(같으면 빠른 시간), most = 최다 수, nine = 9칸 한 방 마무리 여부
     this.sql.exec("CREATE TABLE IF NOT EXISTS r(level TEXT, id TEXT, nick TEXT, best INT, bestMs INT, most INT, nine INT DEFAULT 0, PRIMARY KEY(level, id))");
   }
-  async player(id: string, nick: string, rating: number, w: number, l: number, d: number) {
-    this.sql.exec("INSERT INTO p(id,nick,rating,w,l,d) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nick=excluded.nick, rating=excluded.rating, w=excluded.w, l=excluded.l, d=excluded.d", id, nick, rating, w, l, d);
+  async player(id: string, nick: string, rating: number, w: number, l: number, d: number, region = "") {
+    this.sql.exec("INSERT INTO p(id,nick,rating,w,l,d,region) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nick=excluded.nick, rating=excluded.rating, w=excluded.w, l=excluded.l, d=excluded.d, region=excluded.region", id, nick, rating, w, l, d, region);
   }
   /** 검증된 클리어: 별 갱신 + 그 판의 최다 수 기록 갱신 */
-  async clear(id: string, nick: string, level: string, stars: number, moves: number, ms: number, pops: number) {
-    this.sql.exec("INSERT INTO p(id,nick) VALUES(?,?) ON CONFLICT(id) DO NOTHING", id, nick);
+  async clear(id: string, nick: string, level: string, stars: number, moves: number, ms: number, pops: number, region = "") {
+    this.sql.exec("INSERT INTO p(id,nick,region) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET region=excluded.region", id, nick, region);
     this.sql.exec("INSERT INTO s(id,level,stars) VALUES(?,?,?) ON CONFLICT(id,level) DO UPDATE SET stars=MAX(stars,excluded.stars)", id, level, stars);
     const total = (this.sql.exec("SELECT COALESCE(SUM(stars),0) t FROM s WHERE id=?", id).one() as any).t as number;
     this.sql.exec("UPDATE p SET stars=? WHERE id=?", total, id);
@@ -119,26 +137,35 @@ export class Board extends DurableObject<Env> {
   async records(id: string) {
     return { list: this.sql.exec("SELECT level, moves, nick, id FROM m").toArray().map((r: any) => ({ level: r.level, moves: r.moves, nick: r.nick, mine: r.id === id })) };
   }
-  async rank(id: string) {
+  /** 전체 또는 한 지역(region = 시·군 key)의 순위 */
+  async rank(id: string, region = "") {
+    const F = region ? ` AND id IN (SELECT id FROM p WHERE region='${region}')` : "";   // region은 호출 전에 목록으로 검증됨
     const row = (r: any, value: number, extra: string) => ({ nick: r.nick, value, extra, me: r.id === id });
-    const rating = this.sql.exec("SELECT * FROM p WHERE w+l+d>0 ORDER BY rating DESC LIMIT 8").toArray().map((r: any) => row(r, r.rating, `${r.w}승 ${r.l}패`));
-    const stars = this.sql.exec("SELECT * FROM p WHERE stars>0 ORDER BY stars DESC LIMIT 8").toArray().map((r: any) => row(r, r.stars, ""));
-    const troll = this.sql.exec("SELECT id, nick, COUNT(*) c, MAX(moves) best FROM m GROUP BY id ORDER BY c DESC, best DESC LIMIT 8").toArray().map((r: any) => row(r, r.c, `최고 ${r.best}수`));
-    // 전체 번개왕: 스테이지별 1위(최소 수, 같으면 빠른 시간)를 차지한 판 수
-    const FAST = "SELECT a.id id, a.nick nick, COUNT(*) c FROM r a WHERE NOT EXISTS (SELECT 1 FROM r b WHERE b.level=a.level AND (b.best<a.best OR (b.best=a.best AND b.bestMs<a.bestMs))) GROUP BY a.id";
-    const fast = this.sql.exec(FAST + " ORDER BY c DESC LIMIT 8").toArray().map((r: any) => row(r, r.c, "1위 판 수"));
-    const myFastN = (this.sql.exec("SELECT COALESCE((SELECT c FROM (" + FAST + ") WHERE id=?),0) c", id).one() as any).c as number;
-    const me = this.sql.exec("SELECT * FROM p WHERE id=?", id).toArray()[0] as any;
-    const mine = (this.sql.exec("SELECT COUNT(*) c FROM m WHERE id=?", id).one() as any).c as number;
     const one = (q: string, ...a: any[]) => ((this.sql.exec(q, ...a).one() as any).c as number) + 1;
+    const rating = this.sql.exec(`SELECT * FROM p WHERE w+l+d>0${F} ORDER BY rating DESC LIMIT 8`).toArray().map((r: any) => row(r, r.rating, `${r.w}승 ${r.l}패`));
+    const stars = this.sql.exec(`SELECT * FROM p WHERE stars>0${F} ORDER BY stars DESC LIMIT 8`).toArray().map((r: any) => row(r, r.stars, ""));
+    const TROLL = `SELECT id, nick, COUNT(*) c, MAX(moves) best FROM m WHERE 1=1${F} GROUP BY id`;
+    const troll = this.sql.exec(TROLL + " ORDER BY c DESC, best DESC LIMIT 8").toArray().map((r: any) => row(r, r.c, `최고 ${r.best}수`));
+    // 번개왕: 스테이지별 1위(최소 수, 같으면 빠른 시간)를 차지한 판 수
+    const FAST = `SELECT a.id id, a.nick nick, COUNT(*) c FROM r a WHERE NOT EXISTS (SELECT 1 FROM r b WHERE b.level=a.level AND (b.best<a.best OR (b.best=a.best AND b.bestMs<a.bestMs)))${F.replace(" AND id IN", " AND a.id IN")} GROUP BY a.id`;
+    const fast = this.sql.exec(FAST + " ORDER BY c DESC LIMIT 8").toArray().map((r: any) => row(r, r.c, "1위 판 수"));
+    const me = this.sql.exec(`SELECT * FROM p WHERE id=?${F}`, id).toArray()[0] as any;
+    const mine = (this.sql.exec(`SELECT COUNT(*) c FROM m WHERE id=?${F}`, id).one() as any).c as number;
+    const myFastN = (this.sql.exec("SELECT COALESCE((SELECT c FROM (" + FAST + ") WHERE id=?),0) c", id).one() as any).c as number;
     return {
-      rating, stars, troll, fast,
+      rating, stars, troll, fast, region,
       myFast: myFastN > 0 ? one("SELECT COUNT(*) c FROM (" + FAST + ") WHERE c>?", myFastN) : 0,
-      myRating: me && me.w + me.l + me.d > 0 ? one("SELECT COUNT(*) c FROM p WHERE w+l+d>0 AND rating>?", me.rating) : 0,
-      myStars: me && me.stars > 0 ? one("SELECT COUNT(*) c FROM p WHERE stars>?", me.stars) : 0,
-      myTroll: mine > 0 ? one("SELECT COUNT(*) c FROM (SELECT id, COUNT(*) n FROM m GROUP BY id) WHERE n>?", mine) : 0,
-      myTrollCount: mine,
+      myRating: me && me.w + me.l + me.d > 0 ? one(`SELECT COUNT(*) c FROM p WHERE w+l+d>0 AND rating>?${F}`, me.rating) : 0,
+      myStars: me && me.stars > 0 ? one(`SELECT COUNT(*) c FROM p WHERE stars>?${F}`, me.stars) : 0,
+      myTroll: mine > 0 ? one("SELECT COUNT(*) c FROM (" + TROLL + ") WHERE c>?", mine) : 0,
+      myTrollCount: (this.sql.exec("SELECT COUNT(*) c FROM m WHERE id=?", id).one() as any).c as number,
     };
+  }
+  /** 지역별 요약 (참가자가 있는 지역만): 참가자 수, 별 합계, 별 1등 */
+  async regions(id: string) {
+    const my = (this.sql.exec("SELECT region FROM p WHERE id=?", id).toArray()[0] as any)?.region ?? "";
+    const list = this.sql.exec("SELECT region key, COUNT(*) players, SUM(stars) stars, (SELECT nick FROM p q WHERE q.region=p.region ORDER BY stars DESC LIMIT 1) top FROM p WHERE region<>'' GROUP BY region").toArray();
+    return { my, list };
   }
 }
 
@@ -352,11 +379,14 @@ export default {
     if (!originOk(req)) return new Response("origin", { status: 403 });
     if (url.pathname === "/register" && req.method === "POST") {
       const id = randomId(12), token = randomId(32), nick = nickname();
-      await env.PLAYER.get(env.PLAYER.idFromName(id)).create(id, await sha256(token), nick);
-      return json({ id, token, nick, rating: 1000 });
+      const region = regionFromRequest(req);
+      await env.PLAYER.get(env.PLAYER.idFromName(id)).create(id, await sha256(token), nick, region);
+      return json({ id, token, nick, rating: 1000, region });
     }
     if (url.pathname === "/me") {
-      const p = await auth(env, url); return p ? json(p) : json({ error: "auth" }, 401);
+      const p = await auth(env, url); if (!p) return json({ error: "auth" }, 401);
+      if (!p.region) { const rg = regionFromRequest(req); if (rg) { await env.PLAYER.get(env.PLAYER.idFromName(p.id)).setRegion(rg); p.region = rg; } }   // 기존 계정: 처음 한 번 IP로 지정
+      return json(p);
     }
     if (url.pathname === "/clear" && req.method === "POST") {
       const p = await auth(env, url); if (!p) return json({ error: "auth" }, 401);
@@ -365,7 +395,7 @@ export default {
       const det = replayDetail(L, body.moves); if (!det.stars) return json({ error: "invalid" }, 400);
       // 시간은 클라이언트가 잰 값 (검증 불가). 사람이 낼 수 없는 값만 걸러냄: 한 수에 최소 0.12초
       const n = body.moves.length, ms = Math.min(Math.max(Number(body.ms) || 0, n * 120), 86400000);
-      return json(await env.BOARD.get(env.BOARD.idFromName("main")).clear(p.id, p.nick, body.level, det.stars, n, Math.round(ms), det.pops));
+      return json(await env.BOARD.get(env.BOARD.idFromName("main")).clear(p.id, p.nick, body.level, det.stars, n, Math.round(ms), det.pops, p.region));
     }
     if (url.pathname === "/stage") {
       const p = await auth(env, url); const lv = url.searchParams.get("level") ?? "";
@@ -374,7 +404,20 @@ export default {
     }
     if (url.pathname === "/records" || url.pathname === "/rank") {
       const p = await auth(env, url); const b = env.BOARD.get(env.BOARD.idFromName("main"));
-      return json(url.pathname === "/rank" ? await b.rank(p?.id ?? "") : await b.records(p?.id ?? ""));
+      const rg = url.searchParams.get("region") ?? "";
+      if (rg && !REGION_KEYS.has(rg)) return json({ error: "region" }, 400);
+      return json(url.pathname === "/rank" ? await b.rank(p?.id ?? "", rg) : await b.records(p?.id ?? ""));
+    }
+    if (url.pathname === "/regions") {
+      const p = await auth(env, url);
+      return json(await env.BOARD.get(env.BOARD.idFromName("main")).regions(p?.id ?? ""));
+    }
+    if (url.pathname === "/region" && req.method === "POST") {
+      const p = await auth(env, url); if (!p) return json({ error: "auth" }, 401);
+      let body: any; try { body = await req.json(); } catch { return json({ error: "body" }, 400); }
+      if (!REGION_KEYS.has(body?.region)) return json({ error: "region" }, 400);
+      await env.PLAYER.get(env.PLAYER.idFromName(p.id)).setRegion(body.region);
+      return json({ ok: true, region: body.region });
     }
     if (url.pathname === "/match" || url.pathname.startsWith("/room/")) {
       if (req.headers.get("upgrade") !== "websocket") return new Response("websocket only", { status: 426 });

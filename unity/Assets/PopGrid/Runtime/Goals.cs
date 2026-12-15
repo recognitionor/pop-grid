@@ -94,16 +94,29 @@ namespace PopGrid
 
         void RankPanel(float y)
         {
-            for (int k = 0; k < 4; k++) Pill(Action.RankTab, RankTabs[k], 87 + 82 * k, y - 128, 76, rankTab == k ? Gold : C(0xd7eee3), k, 16);
-            var r = net.Rank;
-            if (r == null) { Text(net.Error != "" ? net.Error : "불러오는 중...", Center, y, 18, Teal); return; }
+            bool local = rankTown != null;
+            bool mine = local && rankTown == MyTown;
+            var idle = C(0xd7eee3);
+            Pill(Action.Rank, "전국", 90, y - 187, 90, local ? idle : Gold, 0, 18);
+            Pill(Action.LocalRank, "내 동네", 201, y - 187, 112, mine ? Gold : idle, 0, 18);
+            Pill(Action.Map, "지역 지도", 321, y - 187, 106, local && !mine ? Gold : Blue, 0, 17);
+            for (int k = 0; k < 4; k++) Pill(Action.RankTab, RankTabs[k], 87 + 82 * k, y - 131, 76, rankTab == k ? Gold : idle, k, 16);
+            Text(rankTown?.name ?? "전국", Center, y - 90, 17, Ink);
+            var r = local ? net.LocalRank : net.Rank;
+            bool loading = local ? net.LoadingLocal : net.LoadingRank;
+            if (loading || r == null)
+            {
+                Text(loading ? "불러오는 중..." : "순위를 불러오지 못했어요", Center, y + 14, 18, Teal);
+                if (!loading) Pill(Action.RetryRank, "다시 시도", Center, y + 74, 144, Blue, 0, 17);
+                return;
+            }
             var rows = rankTab == 0 ? r.rating : rankTab == 1 ? r.stars : rankTab == 2 ? r.fast : r.troll;
             string unit = rankTab == 0 ? "점" : rankTab == 1 ? "개" : "판";
-            Text(rankTab == 0 ? "온라인 대전 점수" : rankTab == 1 ? "퍼즐에서 모은 별" : rankTab == 2 ? "스테이지 번개왕 1위를 차지한 판 수" : "스테이지 물장구왕 1위를 차지한 판 수", Center, y - 92, 14, Teal);
+            Text(rankTab == 0 ? "온라인 대전 점수" : rankTab == 1 ? "퍼즐에서 모은 별" : rankTab == 2 ? "스테이지 번개왕 1위를 차지한 판 수" : "스테이지 물장구왕 1위를 차지한 판 수", Center, y - 67, 14, Teal);
             if (rows == null || rows.Length == 0) Text("아직 기록이 없어요. 첫 주인공이 되어 보세요!", Center, y, 16, Teal);
             else for (int k = 0; k < rows.Length && k < 7; k++)
             {
-                var e = rows[k]; float ry = y - 62 + 28 * k;
+                var e = rows[k]; float ry = y - 36 + 28 * k;
                 Fill(Center, ry, 336, 25, e.me ? Gold : k % 2 == 0 ? new Color(1, 1, 1, .7f) : new Color(.85f, .95f, .9f, .7f), 9);
                 Text((k + 1).ToString(), 58, ry, 15, Ink, 30);
                 Text(e.nick, 150, ry, 14, Ink, 150);
@@ -111,7 +124,7 @@ namespace PopGrid
                 Text($"{e.value}{unit}", 344, ry, 15, Ink, 70);
             }
             int my = rankTab == 0 ? r.myRating : rankTab == 1 ? r.myStars : rankTab == 2 ? r.myFast : r.myTroll;
-            Text(my > 0 ? $"내 순위 {my}위" : rankTab == 0 ? "온라인 대전을 하면 순위에 올라요" : rankTab == 1 ? "퍼즐을 깨면 순위에 올라요" : rankTab == 2 ? "스테이지에서 가장 적은 수로 빨리 깨 보세요" : "연못에서 실컷 물장구치며 깨 보세요", Center, y + 138, 14, Ink);
+            Text(local && !mine ? "이 동네 친구들의 순위예요" : my > 0 ? $"내 순위 {my}위" : rankTab == 0 ? "온라인 대전을 하면 순위에 올라요" : rankTab == 1 ? "퍼즐을 깨면 순위에 올라요" : rankTab == 2 ? "스테이지에서 가장 적은 수로 빨리 깨 보세요" : "연못에서 실컷 물장구치며 깨 보세요", Center, y + 165, 14, Ink);
         }
 
         /// <summary>결과 화면 아래 알림 띠들 (새 스킨, 과제 달성, 최다 수 기록)</summary>

@@ -21,11 +21,12 @@ namespace PopGrid
         bool Online => mode == Mode.Online;
         // 홈에서 연 메뉴(같이 하기·전적·설정·놀이 방법)는 홈 화면 위에 띄움
         bool HomeBehind => cameFromHome && (panel == Panel.Together || panel == Panel.Records || panel == Panel.Settings || panel == Panel.Guide || panel == Panel.Rank || panel == Panel.Goals || panel == Panel.Stages);
-        bool FullScreenPanel => panel == Panel.Home || panel == Panel.Matching || HomeBehind;
+        bool FullScreenPanel => panel == Panel.Home || panel == Panel.Matching || panel == Panel.Map || HomeBehind;
         static readonly string[] Practice = { "쉬움", "보통", "어려움" };
 
         void InitOnline()
         {
+            towns = PondMap.Load();
             net = new OnlineService();
             mc = new MatchClient(net);
             StartCoroutine(net.Refresh(ok => { if (ok) StartCoroutine(net.FetchRank(() => CheckGoals())); }));
@@ -150,18 +151,21 @@ namespace PopGrid
                     Fill(x, y, 18, 22, Blue); Fill(x - 3, y - 4, 6, 7, White);
                 }
             // 개구리: 아래에서 폴짝 (제목과 내 정보 사이 공간에 맞춤)
-            float gapTop = ty + 70, gapBottom = py - 36;
+            float gapTop = ty + 70, gapBottom = py - 54;
             float fsize = Mathf.Clamp((gapBottom - gapTop) * .92f, 130, 230);
             float fu = Quiet ? 1 : Mathf.Clamp01((t - .35f) / .5f);
             float hop = Mathf.Sin(fu * Mathf.PI) * 40 + (1 - fu) * 60;
             float bob = Quiet ? 0 : Mathf.Sin(Time.time * 2.4f) * 3;
             Pic(frog, Center, (gapTop + gapBottom) * .5f - hop + bob, fsize, new Color(1, 1, 1, Mathf.Clamp01(fu * 3)));
             // 내 정보
-            Shell(Center, py, 332, 62, Paper, 26);
+            Shell(Center, py - 5, 340, 82, Paper, 26);
             int total = Progress.Total();
             string tn = TitleName(), nk = net.Ready && net.Nick != "" ? net.Nick : "새 친구";
-            Text(tn != "" ? $"{tn} {nk}" : nk, 150, py - 11, tn != "" ? 16 : 20, Ink, 240);
-            Text($"이슬 {Wallet.Dew}   힌트 {Wallet.Hints}   " + (net.Profile != null ? $"점수 {net.Rating}" : net.Error != "" ? "오프라인" : "연결 중..."), 150, py + 13, 15, Teal, 240);
+            Text(tn != "" ? $"{tn} {nk}" : nk, 161, py - 26, tn != "" ? 15 : 19, Ink, 232);
+            Text($"이슬 {Wallet.Dew}   힌트 {Wallet.Hints}   " + (net.Profile != null ? $"점수 {net.Rating}" : net.Error != "" ? "오프라인" : "연결 중..."), 161, py - 3, 15, Teal, 232);
+            float dyTown = Button(Action.Map, 161, py + 16, 222, 40);
+            Fill(161, py + 19 + dyTown, 191, 24, C(0xc1ecad));
+            Text("내 동네   " + (MyTown?.name ?? "고르기") + "  >", 161, py + 19 + dyTown, 15, Ink, 190);
             Button(Action.Frog, Center, (gapTop + gapBottom) * .5f, fsize * .8f, fsize * .8f);   // 개구리 7번 = 테스트 모드
             if (Wallet.Master) { Fill(60, ty - 52, 84, 24, Coral, 12); Text("테스트 모드", 60, ty - 52, 13, White); }
             if (Time.time - lockMsgAt < 2.2f) { Fill(Center, gapTop + 4, 330, 32, Ink, 16); Text(lockMsg, Center, gapTop + 4, 15, White); }

@@ -25,12 +25,16 @@ namespace PopGrid
         public FinalInfo final;
     }
     [Serializable] public class RecentGame { public double at; public string opp; public int oppRating, me, them, delta; public string result; }
-    [Serializable] public class OnlineProfile { public string id, nick; public int rating, w, l, d, games; public RecentGame[] recent; }
-    [Serializable] class Account { public string id, token, nick; public int rating; }
+    [Serializable] public class OnlineProfile { public string id, nick, region; public int rating, w, l, d, games; public RecentGame[] recent; }
+    [Serializable] class Account { public string id, token, nick, region; public int rating; }
     [Serializable] public class ClearInfo { public bool ok; public int stars, total, moves; public string nick; public bool mine, isNew, nine; public int nineCount, bestRank, pops; }
     [Serializable] public class StageData { public string level; public RankRow[] best, most; public int myBest, myMost; }
     [Serializable] public class RankRow { public string nick, extra; public int value; public bool me; }
     [Serializable] public class RankData { public RankRow[] rating, stars, troll, fast; public int myRating, myStars, myTroll, myTrollCount, myFast; }
+
+    [Serializable] public class RegionInfo { public string key, top; public int players, stars; }
+    [Serializable] public class RegionData { public string my; public RegionInfo[] list; }
+    [Serializable] class RegionReply { public bool ok; public string region; }
 
     // ---------- WebSocket (WebGL은 브라우저 다리, 그 외는 .NET) ----------
     public interface ISocket { int State { get; } void Send(string s); string Poll(); void Close(); }   // State: 0 연결 중, 1 열림, 3 닫힘
@@ -133,14 +137,116 @@ namespace PopGrid
             try { Stage = JsonUtility.FromJson<StageData>(req.downloadHandler.text); } catch { }
         }
 
-        public IEnumerator FetchRank(Action done = null)
+        // 도전 과제는 전국 순위만 참조한다. 늦게 도착한 다른 지역의 응답도 섞이지 않게 한다.
+        public RankData LocalRank { get; private set; }
+        public bool LoadingRank { get; private set; }
+        public bool LoadingLocal { get; private set; }
+        public RegionData Regions { get; private set; }
+        public string Region => acct?.region ?? "";
+        public bool SavingRegion { get; private set; }
+        public bool LoadingRegions { get; private set; }
+        int nationalRequest, localRequest, regionsRequest, regionVersion;
+        bool registering;
+
+        static T Read<T>(UnityWebRequest req) where T : class
         {
-            if (acct == null) yield break;
-            using var req = UnityWebRequest.Get(Base + "/rank?" + Q);
-            yield return req.SendWebRequest();
-            if (req.result != UnityWebRequest.Result.Success) yield break;
-            try { Rank = JsonUtility.FromJson<RankData>(req.downloadHandler.text); } catch { }
-            done?.Invoke();
+            if (req.result != UnityWebRequest.Result.Success) return null;
+            try { return JsonUtility.FromJson<T>(req.downloadHandler.text); }
+            catch (ArgumentException) { return null; }
+        }
+
+        public IEnumerator FetchRank(Action done = null, string region = "")
+        {
+            bool local = !string.IsNullOrEmpty(region);
+            int request = local ? ++localRequest : ++nationalRequest;
+            if (local) { LoadingLocal = true; LocalRank = null; }
+            else LoadingRank = true;
+            if (!Ready) yield return Refresh();
+            RankData result = null;
+            if (Ready)
+            {
+                using var req = UnityWebRequest.Get(Base + "/rank?" + Q + (local ? "&region=" + UnityWebRequest.EscapeURL(region) : ""));
+                req.timeout = 10;
+                yield return req.SendWebRequest();
+                result = Read<RankData>(req);
+            }
+            if (local)
+            {
+                if (request != localRequest) yield break;
+                LocalRank = result;
+                LoadingLocal = false;
+            }
+            else
+            {
+                // 클리어 직후에는 최신 요청으로 판정하되, 먼저 요청한 과제 확인도 놓치지 않는다.
+                if (request != nationalRequest)
+                {
+                    if (done == null) yield break;
+                    while (LoadingRank) yield return null;
+                    if (Rank != null) done();
+                    yield break;
+                }
+                Rank = result;
+                LoadingRank = false;
+            }
+            if (result != null) done?.Invoke();
+        }
+
+        void RememberRegion(string key)
+        {
+            if (Profile != null) Profile.region = key;
+            if (acct.region == key) return;
+            acct.region = key;
+            PlayerPrefs.SetString("pg.account", JsonUtility.ToJson(acct));
+            PlayerPrefs.Save();
+        }
+
+        public IEnumerator FetchRegions()
+        {
+            int request = ++regionsRequest;
+            LoadingRegions = true;
+            Regions = null;
+            if (!Ready) yield return Refresh();
+            if (Ready)
+            {
+                using var req = UnityWebRequest.Get(Base + "/regions?" + Q);
+                req.timeout = 10;
+                yield return req.SendWebRequest();
+                if (request != regionsRequest) yield break;
+                var result = Read<RegionData>(req);
+                if (result?.list != null && Ready)
+                {
+                    Regions = result;
+                    if (result.my != null) RememberRegion(result.my);
+                }
+            }
+            if (request == regionsRequest) LoadingRegions = false;
+        }
+
+        public IEnumerator SetRegion(string key, Action<bool> done)
+        {
+            if (SavingRegion) yield break;
+            SavingRegion = true;
+            if (!Ready) yield return Refresh();
+            bool ok = false;
+            if (Ready)
+            {
+                var body = System.Text.Encoding.UTF8.GetBytes("{\"region\":\"" + key + "\"}");
+                using var req = new UnityWebRequest(Base + "/region?" + Q, "POST") {
+                    uploadHandler = new UploadHandlerRaw(body), downloadHandler = new DownloadHandlerBuffer(), timeout = 10 };
+                req.SetRequestHeader("content-type", "application/json");
+                yield return req.SendWebRequest();
+                var result = Read<RegionReply>(req);
+                ok = Ready && result != null && result.ok && result.region == key;
+                if (ok)
+                {
+                    regionVersion++;
+                    RememberRegion(key);
+                }
+            }
+            SavingRegion = false;
+            done?.Invoke(ok);
+            if (ok) yield return FetchRegions();
         }
 
         public OnlineService()
@@ -151,23 +257,36 @@ namespace PopGrid
         /// <summary>계정이 없으면 만들고, 프로필(점수·전적)을 받아 옴.</summary>
         public IEnumerator Refresh(Action<bool> done = null)
         {
+            if (registering)
+            {
+                while (registering) yield return null;
+                if (!Ready) { done?.Invoke(false); yield break; }
+            }
             Error = "";
             if (acct == null)
             {
+                registering = true;
                 using var reg = new UnityWebRequest(Base + "/register", "POST") { downloadHandler = new DownloadHandlerBuffer() };
+                reg.timeout = 10;
                 yield return reg.SendWebRequest();
-                if (reg.result != UnityWebRequest.Result.Success) { Error = "서버에 연결하지 못했어요"; done?.Invoke(false); yield break; }
-                acct = JsonUtility.FromJson<Account>(reg.downloadHandler.text);
+                registering = false;
+                acct = Read<Account>(reg);
+                if (acct == null) { Error = "서버에 연결하지 못했어요"; done?.Invoke(false); yield break; }
                 PlayerPrefs.SetString("pg.account", JsonUtility.ToJson(acct)); PlayerPrefs.Save();
             }
             using var me = UnityWebRequest.Get(Base + "/me?" + Q);
+            int version = regionVersion;
+            me.timeout = 10;
             yield return me.SendWebRequest();
-            if (me.result != UnityWebRequest.Result.Success)
+            var profile = Read<OnlineProfile>(me);
+            if (profile == null || !Ready)
             {
                 if (me.responseCode == 401) { acct = null; PlayerPrefs.DeleteKey("pg.account"); }   // 서버에서 지워진 계정 → 다음에 새로 만듦
                 Error = "서버에 연결하지 못했어요"; done?.Invoke(false); yield break;
             }
-            Profile = JsonUtility.FromJson<OnlineProfile>(me.downloadHandler.text);
+            Profile = profile;
+            if (version == regionVersion && profile.region != null) RememberRegion(profile.region);
+            else profile.region = Region;
             done?.Invoke(true);
         }
     }

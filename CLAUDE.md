@@ -126,6 +126,12 @@
 - 대전 초기 판 공정성: 같은 실력 AI로 판 300개×30판 → 판별 선공 승률 표준편차 9.6%p(우연 편차 9.1%p) ≈ 판 자체 영향 약 3%p. 별도 보정 안 함 (`server/test/boardfair.mjs`).
 - 협업: 사용자가 Codex(아스트라)에게 의견·그래픽을 맡겨도 된다고 함. `codex exec --sandbox workspace-write -C <repo> - < brief.md`. Codex는 샌드박스에서 Unity 테스트를 못 돌리므로 Claude가 테스트·빌드·캡처로 검수.
 
+## 지역 랭킹 (2026-12-15)
+
+- 지도 원본 `design/map-src/korea_map.json`(167개 시·군) → `verify/mapprep.py` → `Resources/Map/`(64KB). 화면은 Codex 작업: `PondMap.cs`, `Regions.cs`, `LeavesMap.shader` (연잎풍 지도, 확대·이동, 시·도→시·군 목록, 내 동네 설정).
+- 서버: `/register`·`/me`에서 Cloudflare IP 위치로 가까운 시·군 자동 지정(`regionFromRequest`), `POST /region`, `/rank?region=`, `/regions`.
+- **사용자 구상(미구현)**: 기록은 동 단위로 해 두고, 사람이 적으면 시 단위로 묶어 보여 주다가 동네에 사람이 충분히 늘면 동 단위로 세분화. 동은 IP로 알 수 없어 직접 고르기 또는 위치 권한 필요, 동 경계 지도 데이터는 없음 → 사용자 답 대기 중(목록 선택 vs 위치 권한).
+
 ## Unity (unity/)
 
 - Unity 6000.3.0f1, Built-in RP, 명령줄(batchmode)로 장면 생성·테스트·스냅샷·WebGL 빌드 (`unity/README.md`). 라이선스는 이 Mac에서 batchmode 동작 확인됨.
