@@ -124,11 +124,16 @@ export class Board extends DurableObject<Env> {
     const rating = this.sql.exec("SELECT * FROM p WHERE w+l+d>0 ORDER BY rating DESC LIMIT 8").toArray().map((r: any) => row(r, r.rating, `${r.w}승 ${r.l}패`));
     const stars = this.sql.exec("SELECT * FROM p WHERE stars>0 ORDER BY stars DESC LIMIT 8").toArray().map((r: any) => row(r, r.stars, ""));
     const troll = this.sql.exec("SELECT id, nick, COUNT(*) c, MAX(moves) best FROM m GROUP BY id ORDER BY c DESC, best DESC LIMIT 8").toArray().map((r: any) => row(r, r.c, `최고 ${r.best}수`));
+    // 전체 번개왕: 스테이지별 1위(최소 수, 같으면 빠른 시간)를 차지한 판 수
+    const FAST = "SELECT a.id id, a.nick nick, COUNT(*) c FROM r a WHERE NOT EXISTS (SELECT 1 FROM r b WHERE b.level=a.level AND (b.best<a.best OR (b.best=a.best AND b.bestMs<a.bestMs))) GROUP BY a.id";
+    const fast = this.sql.exec(FAST + " ORDER BY c DESC LIMIT 8").toArray().map((r: any) => row(r, r.c, "1위 판 수"));
+    const myFastN = (this.sql.exec("SELECT COALESCE((SELECT c FROM (" + FAST + ") WHERE id=?),0) c", id).one() as any).c as number;
     const me = this.sql.exec("SELECT * FROM p WHERE id=?", id).toArray()[0] as any;
     const mine = (this.sql.exec("SELECT COUNT(*) c FROM m WHERE id=?", id).one() as any).c as number;
     const one = (q: string, ...a: any[]) => ((this.sql.exec(q, ...a).one() as any).c as number) + 1;
     return {
-      rating, stars, troll,
+      rating, stars, troll, fast,
+      myFast: myFastN > 0 ? one("SELECT COUNT(*) c FROM (" + FAST + ") WHERE c>?", myFastN) : 0,
       myRating: me && me.w + me.l + me.d > 0 ? one("SELECT COUNT(*) c FROM p WHERE w+l+d>0 AND rating>?", me.rating) : 0,
       myStars: me && me.stars > 0 ? one("SELECT COUNT(*) c FROM p WHERE stars>?", me.stars) : 0,
       myTroll: mine > 0 ? one("SELECT COUNT(*) c FROM (SELECT id, COUNT(*) n FROM m GROUP BY id) WHERE n>?", mine) : 0,

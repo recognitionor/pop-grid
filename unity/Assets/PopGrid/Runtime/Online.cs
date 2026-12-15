@@ -30,7 +30,7 @@ namespace PopGrid
     [Serializable] public class ClearInfo { public bool ok; public int stars, total, moves; public string nick; public bool mine, isNew, nine; public int nineCount, bestRank, pops; }
     [Serializable] public class StageData { public string level; public RankRow[] best, most; public int myBest, myMost; }
     [Serializable] public class RankRow { public string nick, extra; public int value; public bool me; }
-    [Serializable] public class RankData { public RankRow[] rating, stars, troll; public int myRating, myStars, myTroll, myTrollCount; }
+    [Serializable] public class RankData { public RankRow[] rating, stars, troll, fast; public int myRating, myStars, myTroll, myTrollCount, myFast; }
 
     // ---------- WebSocket (WebGL은 브라우저 다리, 그 외는 .NET) ----------
     public interface ISocket { int State { get; } void Send(string s); string Poll(); void Close(); }   // State: 0 연결 중, 1 열림, 3 닫힘

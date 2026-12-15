@@ -16,7 +16,7 @@ namespace PopGrid
         bool nineFinish;
         int dewEarned, frogTaps; float frogAt;
         readonly HashSet<string> hintPaid = new HashSet<string>();
-        static readonly string[] RankTabs = { "대전", "별", "물장구왕" };
+        static readonly string[] RankTabs = { "대전", "별", "번개왕", "물장구왕" };
         static readonly string[] StageTabs = { "번개왕", "물장구왕" };
 
         List<Goal> Goals()
@@ -94,12 +94,12 @@ namespace PopGrid
 
         void RankPanel(float y)
         {
-            for (int k = 0; k < 3; k++) Pill(Action.RankTab, RankTabs[k], 100 + 110 * k, y - 128, 100, rankTab == k ? Gold : C(0xd7eee3), k, 18);
+            for (int k = 0; k < 4; k++) Pill(Action.RankTab, RankTabs[k], 87 + 82 * k, y - 128, 76, rankTab == k ? Gold : C(0xd7eee3), k, 16);
             var r = net.Rank;
             if (r == null) { Text(net.Error != "" ? net.Error : "불러오는 중...", Center, y, 18, Teal); return; }
-            var rows = rankTab == 0 ? r.rating : rankTab == 1 ? r.stars : r.troll;
+            var rows = rankTab == 0 ? r.rating : rankTab == 1 ? r.stars : rankTab == 2 ? r.fast : r.troll;
             string unit = rankTab == 0 ? "점" : rankTab == 1 ? "개" : "판";
-            Text(rankTab == 0 ? "온라인 대전 점수" : rankTab == 1 ? "퍼즐에서 모은 별" : "가장 많은 수로 깬 기록을 가진 판 수", Center, y - 92, 14, Teal);
+            Text(rankTab == 0 ? "온라인 대전 점수" : rankTab == 1 ? "퍼즐에서 모은 별" : rankTab == 2 ? "스테이지 번개왕 1위를 차지한 판 수" : "스테이지 물장구왕 1위를 차지한 판 수", Center, y - 92, 14, Teal);
             if (rows == null || rows.Length == 0) Text("아직 기록이 없어요. 첫 주인공이 되어 보세요!", Center, y, 16, Teal);
             else for (int k = 0; k < rows.Length && k < 7; k++)
             {
@@ -110,8 +110,8 @@ namespace PopGrid
                 Text(e.extra ?? "", 262, ry, 12, Teal, 90);
                 Text($"{e.value}{unit}", 344, ry, 15, Ink, 70);
             }
-            int my = rankTab == 0 ? r.myRating : rankTab == 1 ? r.myStars : r.myTroll;
-            Text(my > 0 ? $"내 순위 {my}위" : rankTab == 0 ? "온라인 대전을 하면 순위에 올라요" : rankTab == 1 ? "퍼즐을 깨면 순위에 올라요" : "연못에서 실컷 물장구치며 깨 보세요", Center, y + 138, 14, Ink);
+            int my = rankTab == 0 ? r.myRating : rankTab == 1 ? r.myStars : rankTab == 2 ? r.myFast : r.myTroll;
+            Text(my > 0 ? $"내 순위 {my}위" : rankTab == 0 ? "온라인 대전을 하면 순위에 올라요" : rankTab == 1 ? "퍼즐을 깨면 순위에 올라요" : rankTab == 2 ? "스테이지에서 가장 적은 수로 빨리 깨 보세요" : "연못에서 실컷 물장구치며 깨 보세요", Center, y + 138, 14, Ink);
         }
 
         /// <summary>결과 화면 아래 알림 띠들 (새 스킨, 과제 달성, 최다 수 기록)</summary>
