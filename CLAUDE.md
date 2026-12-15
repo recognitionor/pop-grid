@@ -132,6 +132,13 @@
 - 서버: `/register`·`/me`에서 Cloudflare IP 위치로 가까운 시·군 자동 지정(`regionFromRequest`), `POST /region`, `/rank?region=`, `/regions`.
 - **사용자 구상(미구현)**: 기록은 동 단위로 해 두고, 사람이 적으면 시 단위로 묶어 보여 주다가 동네에 사람이 충분히 늘면 동 단위로 세분화. 동은 IP로 알 수 없어 직접 고르기 또는 위치 권한 필요, 동 경계 지도 데이터는 없음 → 사용자 답 대기 중(목록 선택 vs 위치 권한).
 
+## 앱 빌드·동네 인증·동네 우선 매칭 (2026-12-15)
+
+- iOS: `Tools.BuildIOS`(환경변수 PG_TEAM=개인 팀 ID) → `xcodebuild … -allowProvisioningUpdates` → `xcrun devicectl device install app`. 개인 팀 서명이라 7일 만료. 번들 ID `com.jungheelee.pondpop`.
+- Android: `Tools.BuildAndroid` → `unity/Builds/Android/pondpop.apk` (IL2CPP ARM64, 디버그 서명). 시안 배포 때 `https://drops.pop-grid.pages.dev/pondpop.apk`로 같이 올림.
+- 기능 검수는 웹 시안으로, 폰 앱은 큰 묶음마다 (사용자 합의).
+- 동네 인증: `/region`은 기기 위치(없으면 IP)에서 가까운 시·군 3곳만 허용. 매칭은 처음 4초 같은 동네만, 그 뒤 전국, 7~9초에 AI.
+
 ## Unity (unity/)
 
 - Unity 6000.3.0f1, Built-in RP, 명령줄(batchmode)로 장면 생성·테스트·스냅샷·WebGL 빌드 (`unity/README.md`). 라이선스는 이 Mac에서 batchmode 동작 확인됨.

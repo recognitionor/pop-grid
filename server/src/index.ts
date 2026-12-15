@@ -175,7 +175,8 @@ export class Board extends DurableObject<Env> {
 }
 
 // ───────────────────────── 대기실 ─────────────────────────
-type Waiting = { id: string; nick: string; rating: number; since: number; botAt: number };
+type Waiting = { id: string; nick: string; rating: number; region: string; since: number; botAt: number };
+const LOCAL_FIRST_MS = 4000;   // 처음 4초는 같은 동네 사람만, 그 뒤 전국
 
 export class Lobby extends DurableObject<Env> {
   async fetch(req: Request) {
@@ -185,7 +186,7 @@ export class Lobby extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets(id)) { try { ws.close(4000, "다른 곳에서 접속"); } catch { } }
     const pair = new WebSocketPair();
     const now = Date.now();
-    const w: Waiting = { id, nick, rating, since: now, botAt: now + BOT_AFTER_MS + Math.random() * BOT_JITTER_MS };
+    const w: Waiting = { id, nick, rating, region: prof.region ?? "", since: now, botAt: now + BOT_AFTER_MS + Math.random() * BOT_JITTER_MS };
     this.ctx.acceptWebSocket(pair[1], [id]);
     pair[1].serializeAttachment(w);
     pair[1].send(JSON.stringify({ type: "searching" }));
@@ -206,6 +207,9 @@ export class Lobby extends DurableObject<Env> {
       let best: typeof a | null = null;
       for (const b of list) {
         if (b === a || used.has(b.ws) || b.w.id === a.w.id) continue;
+        // 동네 우선: 같은 동네면 바로, 다른 동네는 둘 다 4초 넘게 기다렸을 때
+        const local = a.w.region !== "" && a.w.region === b.w.region;
+        if (!local && (now - a.w.since < LOCAL_FIRST_MS || now - b.w.since < LOCAL_FIRST_MS)) continue;
         if (Math.abs(b.w.rating - a.w.rating) <= win && (!best || Math.abs(b.w.rating - a.w.rating) < Math.abs(best.w.rating - a.w.rating))) best = b;
       }
       if (best) {

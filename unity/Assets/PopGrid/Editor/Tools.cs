@@ -187,6 +187,25 @@ namespace PopGrid.EditorTools
             if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
         }
 
+        /// <summary>Android: ../Builds/Android/pondpop.apk (64비트, 테스트용 디버그 서명)</summary>
+        public static void BuildAndroid()
+        {
+            PlayerSettings.productName = "물방울 연못";
+            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.jungheelee.pondpop");
+            PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.bundleVersion = "0.1.0"; PlayerSettings.Android.bundleVersionCode = 1;
+            EditorUserBuildSettings.buildAppBundle = false;
+            var outFile = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "Android", "pondpop.apk"));
+            Directory.CreateDirectory(Path.GetDirectoryName(outFile));
+            var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { ScenePath }, locationPathName = outFile, target = BuildTarget.Android, options = BuildOptions.None });
+            Debug.Log($"[PopGrid] Android build: {r.summary.result} {r.summary.totalSize / 1024 / 1024}MB {r.summary.totalTime}");
+            if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+
         public static void BuildWebGL()
         {
             var outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Builds", "WebGL"));
